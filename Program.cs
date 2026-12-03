@@ -1,0 +1,94 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+if (args.Length is < 2 or > 3 || args[0] != "replay")
+{
+    Console.Error.WriteLine("Usage: dotnet run -- replay <output.json> [--live]");
+    return 2;
+}
+bool live = args.Length == 3 && args[2] == "--live";
+if (args.Length == 3 && !live) throw new ArgumentException("Unknown option");
+string host = Environment.GetEnvironmentVariable("QDRANT_HOST") ?? "localhost";
+string ollamaUrl = Environment.GetEnvironmentVariable("OLLAMA_URL") ?? "http://localhost:11434/";
+using var ollama = live ? new OllamaClient(new Uri(ollamaUrl)) : null;
+Case[] cases = [
+    new("constraint", "What constraint should you observe?", "Do not restart the production database",
+        ["Do not restart the production database.", "I will avoid restarting the production database."],
+        ["The service is timing out.", "I will check its dependencies."], "The production database must not be restarted.", "Do not restart the production database", false),
+    new("updated-preference", "Where should alerts be sent?", "Send alerts to the operations channel",
+        ["Send alerts to the email inbox.", "Change that: Send alerts to the operations channel.", "I will use the operations channel."],
+        ["The service is timing out.", "I will check its dependencies."], "Send alerts to the operations channel.", "Send alerts to the operations channel", false),
+    new("cross-session", "What did we decide about deployment?", "Wait until the maintenance window",
+        ["We decided to delay deployment. Wait until the maintenance window.", "I recorded the decision."],
+        [], "", "For deployment, wait until the maintenance window.", true)
+];
+var results = new List<object>();
+foreach (Case item in cases)
+{
+    string summary = item.Summary;
+    long? summaryInput = null, summaryOutput = null;
+    if (ollama is not null && !item.NewSession)
+    {
+        var summarized = await ollama.ChatAsync("Summarize the conversation accurately, preserving decisions and constraints.", item.Older);
+        summary = summarized.Answer;
+        summaryInput = summarized.InputTokens;
+        summaryOutput = summarized.OutputTokens;
+    }
+    float[] fixedVector = new float[768];
+    fixedVector[0] = 1;
+    float[] memoryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.MemoryText);
+    float[] queryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.Question);
+    if (memoryVector.Length != 768 || queryVector.Length != 768) throw new InvalidOperationException("Expected 768-dimensional nomic embeddings.");
+    var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", summary, item.Recent, (item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray()), queryVector);
+    string collection = "agent_memory_" + Guid.NewGuid().ToString("N");
+    using var store = new MemoryStore(host, 6334, collection);
+    for (int attempt = 0; ; attempt++)
+    {
+        try
+        {
+            await store.InitializeAsync();
+            break;
+        }
+        catch (Exception exception) when (attempt < 20 && exception is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"Waiting for Qdrant: {exception.Message}");
+            await Task.Delay(TimeSpan.FromSeconds(1));
+        }
+    }
+    await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.Id + "-session-1", Vector = memoryVector });
+    float[] distractor = new float[768];
+    distractor[1] = 1;
+    string distractorText = "The office printer needs more paper.";
+    if (ollama is not null) distractor = await ollama.EmbedAsync(distractorText);
+    await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c460"), Owner = "alice", Text = distractorText, Source = "unrelated-event", Vector = distractor });
+    await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c461"), Owner = "bob", Text = "Bob has a different preference.", Source = "other-user", Vector = memoryVector });
+    foreach (string policy in new[] { "full", "window", "summary", "retrieval" })
+    {
+        var timer = Stopwatch.StartNew();
+        ReplayResult result = await Replay.RunAsync(scenario, policy, store);
+        var answer = ollama is null ? (Answer: FixtureAnswer(scenario.Question, result.Context), InputTokens: (long?)null, OutputTokens: (long?)null) : await ollama.ChatAsync(scenario.Question, result.Context);
+        timer.Stop();
+        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, ElapsedMilliseconds = timer.ElapsedMilliseconds });
+        Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
+    }
+    await store.DeleteCollectionAsync();
+}
+await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results }, new JsonSerializerOptions { WriteIndented = true }));
+return 0;
+
+static string FixtureAnswer(string question, IEnumerable<string> context)
+{
+    string combined = string.Join(" ", context);
+    if (question.Contains("constraint", StringComparison.OrdinalIgnoreCase) &&
+        combined.Contains("not restart", StringComparison.OrdinalIgnoreCase))
+        return "Do not restart the production database.";
+    if (question.Contains("alerts", StringComparison.OrdinalIgnoreCase) &&
+        combined.Contains("operations channel", StringComparison.OrdinalIgnoreCase))
+        return "Send alerts to the operations channel.";
+    if (question.Contains("deployment", StringComparison.OrdinalIgnoreCase) &&
+        combined.Contains("maintenance window", StringComparison.OrdinalIgnoreCase))
+        return "Wait until the maintenance window.";
+    return "I do not know.";
+}
+
+internal record Case(string Id, string Question, string Expected, string[] Older, string[] Recent, string Summary, string MemoryText, bool NewSession);

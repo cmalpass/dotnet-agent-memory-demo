@@ -1,0 +1,267 @@
+{
+  "Live": true,
+  "Results": [
+    {
+      "Case": "constraint",
+      "Policy": "full",
+      "Context": [
+        "Do not restart the production database.",
+        "I will avoid restarting the production database.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 143,
+      "Expected": "Do not restart the production database",
+      "FactPresent": true,
+      "Answer": "You should observe the constraint of not restarting the production database.",
+      "InputTokens": 91,
+      "OutputTokens": 13,
+      "Summary": "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+      "SummaryInputTokens": 85,
+      "SummaryOutputTokens": 28,
+      "ElapsedMilliseconds": 3446
+    },
+    {
+      "Case": "constraint",
+      "Policy": "window",
+      "Context": [
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 56,
+      "Expected": "Do not restart the production database",
+      "FactPresent": false,
+      "Answer": "You should observe the constraint of ensuring that your service\u0027s timeout settings are appropriately configured and that there are no timeouts occurring due to inefficient or resource-intensive operations. This includes checking for any potential issues in the service itself, as well as its dependencies. If the service is timing out, it might be necessary to optimize the service code or increase the timeout duration if appropriate.",
+      "InputTokens": 76,
+      "OutputTokens": 74,
+      "Summary": "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+      "SummaryInputTokens": 85,
+      "SummaryOutputTokens": 28,
+      "ElapsedMilliseconds": 5860
+    },
+    {
+      "Case": "constraint",
+      "Policy": "summary",
+      "Context": [
+        "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 232,
+      "Expected": "Do not restart the production database",
+      "FactPresent": false,
+      "Answer": "Based on the context provided, there are no specific constraints mentioned to observe. The conversation indicates a decision has been made not to restart the production database and that the focus is currently on addressing timeouts by checking its dependencies. Therefore, without additional information about any constraints related to the service or its dependencies, I do not know what constraint should be observed.",
+      "InputTokens": 103,
+      "OutputTokens": 70,
+      "Summary": "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+      "SummaryInputTokens": 85,
+      "SummaryOutputTokens": 28,
+      "ElapsedMilliseconds": 5700
+    },
+    {
+      "Case": "constraint",
+      "Policy": "retrieval",
+      "Context": [
+        "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+        "The service is timing out.",
+        "I will check its dependencies.",
+        "Do not restart the production database",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 306,
+      "Expected": "Do not restart the production database",
+      "FactPresent": true,
+      "Answer": "You should observe the constraint of not restarting the production database.",
+      "InputTokens": 117,
+      "OutputTokens": 13,
+      "Summary": "The conversation indicates that a decision has been made to avoid restarting the production database. No specific actions or discussions were mentioned regarding this decision.",
+      "SummaryInputTokens": 85,
+      "SummaryOutputTokens": 28,
+      "ElapsedMilliseconds": 1311
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "full",
+      "Context": [
+        "Send alerts to the email inbox.",
+        "Change that: Send alerts to the operations channel.",
+        "I will use the operations channel.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 172,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": true,
+      "Answer": "Alerts should be sent to the operations channel.",
+      "InputTokens": 100,
+      "OutputTokens": 11,
+      "Summary": "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+      "SummaryInputTokens": 94,
+      "SummaryOutputTokens": 44,
+      "ElapsedMilliseconds": 3386
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "window",
+      "Context": [
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 56,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": false,
+      "Answer": "Without additional context about which specific system or service this alert relates to and who the relevant stakeholders are, I cannot determine where alerts should be sent. The decision on alert recipients typically depends on factors such as the severity of the issue, the impact on different user groups, and organizational policies regarding incident communication.",
+      "InputTokens": 76,
+      "OutputTokens": 61,
+      "Summary": "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+      "SummaryInputTokens": 94,
+      "SummaryOutputTokens": 44,
+      "ElapsedMilliseconds": 2759
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "summary",
+      "Context": [
+        "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 288,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": false,
+      "Answer": "Alerts should be sent to the operations channel.",
+      "InputTokens": 119,
+      "OutputTokens": 11,
+      "Summary": "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+      "SummaryInputTokens": 94,
+      "SummaryOutputTokens": 44,
+      "ElapsedMilliseconds": 1170
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "retrieval",
+      "Context": [
+        "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+        "The service is timing out.",
+        "I will check its dependencies.",
+        "Send alerts to the operations channel",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 361,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": true,
+      "Answer": "Alerts should be sent to the operations channel.",
+      "InputTokens": 133,
+      "OutputTokens": 11,
+      "Summary": "The original instruction was to send alerts to the email inbox. However, after a change in decision, alerts are now being sent to the operations channel. The operations channel has been retained as per the new instructions provided.",
+      "SummaryInputTokens": 94,
+      "SummaryOutputTokens": 44,
+      "ElapsedMilliseconds": 894
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "full",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "I do not know. The provided question does not have enough context to determine what decision was made regarding deployment.",
+      "InputTokens": 65,
+      "OutputTokens": 23,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 2714
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "window",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "I do not know. The provided question does not have enough context to answer regarding what was decided about deployment.",
+      "InputTokens": 65,
+      "OutputTokens": 23,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 867
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "summary",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "I do not know. The provided question does not have enough context to answer regarding what was decided about deployment.",
+      "InputTokens": 65,
+      "OutputTokens": 23,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 1050
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "retrieval",
+      "Context": [
+        "For deployment, wait until the maintenance window.",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 86,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": true,
+      "Answer": "We decided to wait until the maintenance window for deployment. The context does not provide information on what was decided regarding deployment beyond this point.",
+      "InputTokens": 81,
+      "OutputTokens": 28,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 1699
+    }
+  ]
+}

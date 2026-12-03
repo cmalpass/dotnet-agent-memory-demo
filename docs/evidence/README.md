@@ -1,0 +1,9 @@
+# Recorded runs
+
+The local run was executed with `dotnet run -- replay /tmp/agent-memory-live-v2.json --live` on December 3, 2026. Qdrant ran in Docker using `qdrant/qdrant:v1.15.5` (image digest `sha256:0fb8897412abc81d1c0430a899b9a81eb8328aa634e7242d1bc804c1fe8fe863`). Ollama 0.12.11 ran in a CPU container on an Apple M4 Pro host with 24 GiB RAM and 12 logical CPUs. Model digests were `qwen2.5:3b` `357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b` and `nomic-embed-text:latest` `0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f`. Temperature was zero. The first request includes model loading, and other effects affect timings. This is a single exploratory run.
+
+The fixture file is from an earlier version of the scenario whose cross-session record omitted the word deployment. It uses fixed vectors and a scripted response and does not show semantic model quality. Its output predates the addition of fixture answers and should not be used to reproduce current output.
+
+`FactPresent` is an exact substring check. A paraphrase can preserve the meaning while producing false. The retrieval records include an unrelated same-user document, and a different user's record is excluded by the query. The small set is illustrative and does not provide a representative benchmark.
+
+The IChatClient run uses OllamaSharp 5.5.2 (`local-ichatclient-2026-12-03.json`). The earlier local repeat used the native HTTP chat adapter (`local-repeat-2026-12-03.json`). Outputs are retained separately because adapters and application revisions changed. Token usage comes from the provider where present.

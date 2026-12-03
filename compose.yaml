@@ -1,0 +1,34 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.5@sha256:0fb8897412abc81d1c0430a899b9a81eb8328aa634e7242d1bc804c1fe8fe863
+    volumes:
+      - qdrant-data:/qdrant/storage
+  replay:
+    build: .
+    depends_on:
+      - qdrant
+    environment:
+      QDRANT_HOST: qdrant
+    volumes:
+      - ./results:/results
+    command: ["replay", "/results/replay.json"]
+  ollama:
+    image: ollama/ollama:0.12.11@sha256:3d8a05e3432d50ea57594fabe971e46cc8fe963a0f9f8c40400bd56cd5388e47
+    profiles: ["live"]
+    volumes:
+      - ollama-data:/root/.ollama
+  live-replay:
+    build: .
+    profiles: ["live"]
+    depends_on:
+      - qdrant
+      - ollama
+    environment:
+      QDRANT_HOST: qdrant
+      OLLAMA_URL: http://ollama:11434/
+    volumes:
+      - ./results:/results
+    command: ["replay", "/results/live.json", "--live"]
+volumes:
+  qdrant-data:
+  ollama-data:

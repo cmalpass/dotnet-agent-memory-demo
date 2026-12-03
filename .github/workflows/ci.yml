@@ -1,0 +1,23 @@
+name: .NET checks
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.15.5
+        ports:
+          - 6334:6334
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore tests/tests.csproj --locked-mode
+      - run: dotnet build tests/tests.csproj --no-restore -c Release
+      - run: dotnet test tests/tests.csproj --no-build -c Release --filter 'Category!=Integration'
+      - run: dotnet test tests/tests.csproj --no-build -c Release --filter 'Category=Integration'
+        env:
+          QDRANT_TEST_HOST: localhost

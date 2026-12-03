@@ -1,0 +1,267 @@
+{
+  "Live": false,
+  "Results": [
+    {
+      "Case": "constraint",
+      "Policy": "full",
+      "Context": [
+        "Do not restart the production database.",
+        "I will avoid restarting the production database.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 143,
+      "Expected": "Do not restart the production database",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "The production database must not be restarted.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 1
+    },
+    {
+      "Case": "constraint",
+      "Policy": "window",
+      "Context": [
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 56,
+      "Expected": "Do not restart the production database",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "The production database must not be restarted.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "constraint",
+      "Policy": "summary",
+      "Context": [
+        "The production database must not be restarted.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 102,
+      "Expected": "Do not restart the production database",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "The production database must not be restarted.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "constraint",
+      "Policy": "retrieval",
+      "Context": [
+        "The production database must not be restarted.",
+        "The service is timing out.",
+        "I will check its dependencies.",
+        "Do not restart the production database",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 176,
+      "Expected": "Do not restart the production database",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "The production database must not be restarted.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 11
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "full",
+      "Context": [
+        "Send alerts to the email inbox.",
+        "Change that: Send alerts to the operations channel.",
+        "I will use the operations channel.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 172,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "Send alerts to the operations channel.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "window",
+      "Context": [
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 56,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "Send alerts to the operations channel.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "summary",
+      "Context": [
+        "Send alerts to the operations channel.",
+        "The service is timing out.",
+        "I will check its dependencies."
+      ],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 94,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "Send alerts to the operations channel.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "updated-preference",
+      "Policy": "retrieval",
+      "Context": [
+        "Send alerts to the operations channel.",
+        "The service is timing out.",
+        "I will check its dependencies.",
+        "Send alerts to the operations channel",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 167,
+      "Expected": "Send alerts to the operations channel",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "Send alerts to the operations channel.",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 1
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "full",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "window",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "summary",
+      "Context": [],
+      "RetrievedIds": [],
+      "IncludedIds": [],
+      "ContextCharacters": 0,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": false,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    },
+    {
+      "Case": "cross-session",
+      "Policy": "retrieval",
+      "Context": [
+        "Wait until the maintenance window",
+        "The office printer needs more paper."
+      ],
+      "RetrievedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "IncludedIds": [
+        "cb0d3404-044e-4729-9b16-60e06037c459",
+        "cb0d3404-044e-4729-9b16-60e06037c460"
+      ],
+      "ContextCharacters": 69,
+      "Expected": "Wait until the maintenance window",
+      "FactPresent": true,
+      "Answer": "Fixture mode: no model answer",
+      "InputTokens": null,
+      "OutputTokens": null,
+      "Summary": "",
+      "SummaryInputTokens": null,
+      "SummaryOutputTokens": null,
+      "ElapsedMilliseconds": 0
+    }
+  ]
+}
