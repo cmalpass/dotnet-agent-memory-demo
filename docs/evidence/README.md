@@ -9,3 +9,5 @@ The fixture file is from an earlier version of the scenario whose cross-session 
 The IChatClient run uses OllamaSharp 5.5.2 (`local-ichatclient-2026-12-03.json`). The earlier local repeat used the native HTTP chat adapter (`local-repeat-2026-12-03.json`). Outputs are retained separately because adapters and application revisions changed. Token usage comes from the provider where present.
 
 `roles-run-1.json` and `roles-run-2.json` are paired runs using the Agent Framework compaction path and OllamaSharp's IChatClient adapter. They were run sequentially with the same model digests and fixture configuration. The runner flattens selected messages to text for the prompt. These results precede the addition of per-case summarization and embedding timing fields.
+
+`compose-live-three-cases.json` was produced by the Compose-managed Ollama and Qdrant services using the role-aware runner before the no-answer case was added. Models were copied from the local Ollama container into the Compose volume before the run. The recorded elapsed times depend on local container load.

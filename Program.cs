@@ -21,7 +21,11 @@ Case[] cases = [
         ["The service is timing out.", "I will check its dependencies."], "Send alerts to the operations channel.", "Send alerts to the operations channel", false, [ChatRole.User, ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant]),
     new("cross-session", "What did we decide about deployment?", "Wait until the maintenance window",
         ["We decided to delay deployment. Wait until the maintenance window.", "I recorded the decision."],
-        [], "", "For deployment, wait until the maintenance window.", true, [])
+        [], "", "For deployment, wait until the maintenance window.", true, []),
+    new("unknown", "Who approved the rollout?", "I do not know",
+        ["The deployment has not yet been approved.", "I will ask the team."],
+        ["The rollout is pending.", "I will check for updates."], "The rollout is pending.",
+        "", false, [ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant])
 ];
 var results = new List<object>();
 foreach (Case item in cases)
@@ -40,7 +44,7 @@ foreach (Case item in cases)
     var embeddingTimer = Stopwatch.StartNew();
     float[] fixedVector = new float[768];
     fixedVector[0] = 1;
-    float[] memoryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.MemoryText);
+    float[] memoryVector = ollama is null || item.MemoryText.Length == 0 ? fixedVector : await ollama.EmbedAsync(item.MemoryText);
     float[] queryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.Question);
     embeddingTimer.Stop();
     if (memoryVector.Length != 768 || queryVector.Length != 768) throw new InvalidOperationException("Expected 768-dimensional nomic embeddings.");
@@ -60,7 +64,8 @@ foreach (Case item in cases)
             await Task.Delay(TimeSpan.FromSeconds(1));
         }
     }
-    await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.Id + "-session-1", Vector = memoryVector });
+    if (item.MemoryText.Length > 0)
+        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.Id + "-session-1", Vector = memoryVector });
     float[] distractor = new float[768];
     distractor[1] = 1;
     string distractorText = "The office printer needs more paper.";
