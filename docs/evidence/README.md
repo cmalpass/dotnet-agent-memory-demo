@@ -17,3 +17,5 @@ The IChatClient run uses OllamaSharp 5.5.2 (`local-ichatclient-2026-12-03.json`)
 `compose-metrics-four-cases.json` records a repeated four-case live Compose run at source commit `0dffde9`, with the same model digests. The runner reports per-case labeled retrieval precision, recall and false-positive counts. Each answerable query has one labeled relevant record and one distractor. The no-answer query has no relevant record, so recall is null.
 
 Earlier runs' `EmbeddingMilliseconds` covers the relevant-memory and query embeddings only. Their separately generated distractor embedding was not timed. Later source revisions also time that call. Embedding token usage was unavailable in these records.
+
+`compose-lifecycle-four-cases.json` was run through the live Compose profile at code commit `ec1fc45` with the same model and image digests. It includes the labeled retrieval metrics and the SQLite/Qdrant forget check. Preparation timing is shared between paired policies and must not be summed across rows.
