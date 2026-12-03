@@ -159,6 +159,14 @@ foreach (Case item in cases)
     string collection = "agent_memory_" + Guid.NewGuid().ToString("N");
     using var store = new MemoryStore(host, 6334, collection, conversations);
     await store.InitializeAsync();
+    if (item.Id == "updated-preference")
+    {
+        string previous = "Send alerts to the email inbox.";
+        embeddingTimer.Start();
+        float[] previousVector = ollama is null ? fixedVector : await ollama.EmbedAsync(previous);
+        embeddingTimer.Stop();
+        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = previous, Source = sessionId + ":event-0", Vector = previousVector });
+    }
     if (item.MemoryText.Length > 0)
         await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.NewSession ? priorSessionId + ":event-0" : sessionId + (item.Id == "updated-preference" ? ":event-1" : ":event-0"), Vector = memoryVector });
     float[] distractor = new float[768];
@@ -177,7 +185,7 @@ foreach (Case item in cases)
         timer.Stop();
         string? relevantId = item.MemoryText.Length == 0 ? null : "cb0d3404-044e-4729-9b16-60e06037c459";
         RetrievalMetrics? metrics = policy == "retrieval" ? Replay.ScoreRetrieval(result.RetrievedIds, relevantId) : null;
-        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, RelevantId = relevantId, PrecisionAt3 = metrics?.Precision, RecallAt3 = metrics?.Recall, FalsePositives = metrics?.FalsePositives, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
+        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.EstimatedInputTokens, result.Expected, result.FactPresent, RelevantId = relevantId, PrecisionAt3 = metrics?.Precision, RecallAt3 = metrics?.Recall, FalsePositives = metrics?.FalsePositives, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
         Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
     }
     if (item.Id == "constraint")

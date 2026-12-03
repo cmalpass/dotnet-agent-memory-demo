@@ -40,6 +40,22 @@ public class ReplayTests
     }
 
     [Fact]
+    public async Task OversizedCurrentQuestionConsumesRequestBudget()
+    {
+        ReplayCase oversized = Example with { Question = new string('x', Replay.MaxEstimatedInputTokens) };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Replay.RunAsync(oversized, "window", null));
+    }
+
+    [Fact]
+    public void EstimateAccountsForUtf8BytesAndPromptFraming()
+    {
+        int ascii = Replay.EstimateInputTokens("a", []);
+        int nonAscii = Replay.EstimateInputTokens("界", []);
+        Assert.True(nonAscii > ascii);
+        Assert.True(ascii > 1);
+    }
+
+    [Fact]
     public void NoAnswerCaseCountsRetrievedRecordsAsFalsePositives()
     {
         RetrievalMetrics result = Replay.ScoreRetrieval(["unrelated"], null);
