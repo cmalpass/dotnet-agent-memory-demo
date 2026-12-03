@@ -13,7 +13,11 @@ docker compose exec ollama ollama pull nomic-embed-text
 docker compose --profile live run --build live-replay
 ```
 
-The fixture covers an early constraint, an updated preference, a later session, and a question with no known answer. It uses synthetic data, fixed vectors in default mode, and an illustrative summary. It uses Agent Framework's experimental truncation API with the fixture's conversation roles to select recent entries. The replay fixtures do not exercise tool-call boundaries, although separate tests check the framework's grouping behavior. The results show exact-string context inclusion, not semantic retrieval accuracy or answer correctness. The code is not a multi-user production service. Qdrant point IDs are collection-wide and the sample does not authenticate callers or prevent one owner from upserting an ID already used by another owner.
+The fixture covers an early constraint, an updated preference, a later session, and a question with no known answer. It uses synthetic data, fixed vectors in default mode, and an illustrative summary. It uses Agent Framework's experimental truncation API with the fixture's conversation roles to select recent entries. The replay fixtures do not exercise tool-call boundaries, although separate tests check the framework's grouping behavior. The results show exact-string context inclusion, not semantic retrieval accuracy or answer correctness. The code is not a multi-user production service. When the runner supplies the SQLite store, it reserves each collection-wide point ID for an owner. Direct Qdrant clients and `MemoryStore` instances constructed without the SQLite store bypass this reservation, and the sample does not authenticate callers.
+
+The replay persists synthetic session events and summaries in SQLite alongside the output file. Set `SESSION_DB` to choose another SQLite path. Summary writes use a version check, and editing or deleting a source event invalidates a dependent summary. A forget operation atomically removes the event and its derived summary, records a tombstone and queues the Qdrant deletion in SQLite. If Qdrant is unavailable, the deletion remains pending and searches for that owner and collection fail until a retry succeeds. The runner retries pending deletions on startup. Tests exercise a simulated failure and reopen the SQLite database before recovery.
+
+SQLite and Qdrant are separate services, and the coordinator does not make their operations a single distributed transaction. The caller supplies the event-to-memory mapping and must establish that it is correct before requesting deletion. The prototype does not provide an authentication system, coordinate reads across processes, automatically update Qdrant memories after a source correction, or erase backups and caches. A production retention design must address these boundaries.
 
 For a manual restart check, start a dedicated Qdrant instance with gRPC exposed on localhost port 6334 and a persistent storage mount. Use a unique collection name beginning with `restart_test_` in both commands:
 
@@ -24,3 +28,13 @@ dotnet run -- restart-read restart_test_example
 ```
 
 The read command verifies the record and deletes the named test collection after a successful check.
+
+To check that forgotten content stays absent after a restart, use a new dedicated SQLite file and a unique collection name beginning with `forget_test_`:
+
+```sh
+SESSION_DB=/tmp/agent-memory-forget-check.db dotnet run -- forget-write forget_test_example
+# Restart the dedicated Qdrant instance.
+SESSION_DB=/tmp/agent-memory-forget-check.db dotnet run -- forget-read forget_test_example
+```
+
+The second command reopens SQLite, rebuilds a summary from the remaining event, checks Qdrant, and removes the test collection. It leaves the probe database for inspection.

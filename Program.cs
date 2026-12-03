@@ -2,6 +2,52 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
+if (args.Length == 2 && args[0] is "forget-write" or "forget-read")
+{
+    if (!args[1].StartsWith("forget_test_", StringComparison.Ordinal))
+        throw new ArgumentException("Forget probe collections must begin with forget_test_.");
+    string db = Environment.GetEnvironmentVariable("SESSION_DB")
+        ?? throw new InvalidOperationException("Set SESSION_DB to a dedicated probe database.");
+    string qdrantHost = Environment.GetEnvironmentVariable("QDRANT_HOST") ?? "localhost";
+    var sessionStore = new ConversationStore(db);
+    await sessionStore.InitializeAsync();
+    using var memoryStore = new MemoryStore(qdrantHost, 6334, args[1], sessionStore);
+    await memoryStore.InitializeAsync();
+    float[] vector = new float[768];
+    vector[0] = 1;
+    var memoryId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    var request = new PendingForget("forget-test", args[1], "event-1", args[1], memoryId);
+    if (args[0] == "forget-write")
+    {
+        if (!await sessionStore.CreateAsync("forget-test", args[1], [new("event-1", "user", "private fact"), new("event-2", "user", "ordinary fact")]))
+            throw new InvalidOperationException("Probe session already exists.");
+        var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
+        if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new("private fact; ordinary fact", ["event-1", "event-2"]) }, snapshot.Version))
+            throw new InvalidOperationException("Could not store probe summary.");
+        await memoryStore.SaveAsync(new MemoryRecord { Id = memoryId, Owner = "forget-test", Text = "private fact", Source = args[1] + ":event-1", Vector = vector });
+        var coordinator = new ForgetCoordinator(sessionStore, (pending, token) => memoryStore.DeleteAsync(pending.Owner, pending.MemoryId, token));
+        if (!await coordinator.ForgetAsync(request)) throw new InvalidOperationException("Forget did not run.");
+        Console.WriteLine("Forgot source event, derived summary, and Qdrant point.");
+    }
+    else
+    {
+        var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
+        var memories = await memoryStore.SearchAsync("forget-test", vector);
+        if (snapshot.Events.Length != 1 || snapshot.Events[0].Id != "event-2" || snapshot.Summary is not null || memories.Count != 0 ||
+            (await sessionStore.ListPendingForgetsAsync("forget-test")).Count != 0)
+            throw new InvalidOperationException("Forgotten content or pending deletion was found.");
+        if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new(snapshot.Events[0].Text, ["event-2"]) }, snapshot.Version))
+            throw new InvalidOperationException("Could not rebuild summary.");
+        var reopened = new ConversationStore(db);
+        var rebuilt = await reopened.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing rebuilt probe.");
+        if (rebuilt.Summary?.Text != "ordinary fact" || rebuilt.Events.Any(item => item.Id == "event-1"))
+            throw new InvalidOperationException("Rebuilt state contained forgotten content.");
+        await memoryStore.DeleteCollectionAsync();
+        Console.WriteLine("Forgotten content remained absent after restart.");
+    }
+    return 0;
+}
+
 if (args.Length == 2 && args[0] is "restart-write" or "restart-read")
 {
     if (!args[1].StartsWith("restart_test_", StringComparison.Ordinal))
@@ -38,6 +84,17 @@ if (args.Length == 3 && !live) throw new ArgumentException("Unknown option");
 string host = Environment.GetEnvironmentVariable("QDRANT_HOST") ?? "localhost";
 string ollamaUrl = Environment.GetEnvironmentVariable("OLLAMA_URL") ?? "http://localhost:11434/";
 using var ollama = live ? new OllamaClient(new Uri(ollamaUrl)) : null;
+string databasePath = Environment.GetEnvironmentVariable("SESSION_DB")
+    ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "sessions.db");
+var conversations = new ConversationStore(databasePath);
+await conversations.InitializeAsync();
+var recovery = new ForgetCoordinator(conversations, async (pending, cancellationToken) =>
+{
+    using var pendingStore = new MemoryStore(host, 6334, pending.Collection, conversations);
+    await pendingStore.InitializeAsync(cancellationToken);
+    await pendingStore.DeleteAsync(pending.Owner, pending.MemoryId, cancellationToken);
+});
+await recovery.RetryPendingAsync("alice");
 Case[] cases = [
     new("constraint", "What constraint should you observe?", "Do not restart the production database",
         ["Do not restart the production database.", "I will avoid restarting the production database."],
@@ -54,8 +111,24 @@ Case[] cases = [
         "", false, [ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant])
 ];
 var results = new List<object>();
+var forgetChecks = new List<object>();
 foreach (Case item in cases)
 {
+    string[] history = item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray();
+    ConversationEvent[] events = history.Select((text, index) =>
+        new ConversationEvent($"event-{index}", item.Roles[index].ToString(), text)).ToArray();
+    string sessionId = item.Id + "-" + Guid.NewGuid().ToString("N");
+    await conversations.CreateAsync("alice", sessionId, events);
+    string? priorSessionId = null;
+    if (item.NewSession)
+    {
+        priorSessionId = item.Id + "-prior-" + Guid.NewGuid().ToString("N");
+        var priorEvents = item.Older.Select((text, index) =>
+            new ConversationEvent($"event-{index}", index == 0 ? "user" : "assistant", text)).ToArray();
+        await conversations.CreateAsync("alice", priorSessionId, priorEvents);
+    }
+    ConversationSnapshot snapshot = await conversations.ReadAsync("alice", sessionId)
+        ?? throw new InvalidOperationException("Conversation was not created.");
     string summary = item.Summary;
     long? summaryInput = null, summaryOutput = null;
     var summaryTimer = Stopwatch.StartNew();
@@ -74,12 +147,20 @@ foreach (Case item in cases)
     float[] queryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.Question);
     embeddingTimer.Stop();
     if (memoryVector.Length != 768 || queryVector.Length != 768) throw new InvalidOperationException("Expected 768-dimensional nomic embeddings.");
-    var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", summary, item.Recent, (item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray()), queryVector, item.Roles);
+    if (!item.NewSession && !string.IsNullOrWhiteSpace(summary))
+    {
+        var summaryValue = new ConversationSummary(summary, events.Take(item.Older.Length).Select(item => item.Id).ToArray());
+        if (!await conversations.TryUpdateAsync(snapshot with { Summary = summaryValue }, snapshot.Version))
+            throw new InvalidOperationException("Conversation changed while storing its summary.");
+        snapshot = await conversations.ReadAsync("alice", sessionId)
+            ?? throw new InvalidOperationException("Conversation disappeared.");
+    }
+    var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", snapshot.Summary?.Text ?? "", item.Recent, snapshot.Events.Select(item => item.Text).ToArray(), queryVector, item.Roles);
     string collection = "agent_memory_" + Guid.NewGuid().ToString("N");
-    using var store = new MemoryStore(host, 6334, collection);
+    using var store = new MemoryStore(host, 6334, collection, conversations);
     await store.InitializeAsync();
     if (item.MemoryText.Length > 0)
-        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.Id + "-session-1", Vector = memoryVector });
+        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.NewSession ? priorSessionId + ":event-0" : sessionId + (item.Id == "updated-preference" ? ":event-1" : ":event-0"), Vector = memoryVector });
     float[] distractor = new float[768];
     distractor[1] = 1;
     string distractorText = "The office printer needs more paper.";
@@ -99,9 +180,25 @@ foreach (Case item in cases)
         results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, RelevantId = relevantId, PrecisionAt3 = metrics?.Precision, RecallAt3 = metrics?.Recall, FalsePositives = metrics?.FalsePositives, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
         Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
     }
+    if (item.Id == "constraint")
+    {
+        var request = new PendingForget("alice", sessionId, "event-0", collection, Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"));
+        var coordinator = new ForgetCoordinator(conversations, async (pending, cancellationToken) =>
+        {
+            if (pending.Collection != collection) throw new InvalidOperationException("Unexpected memory collection.");
+            await store.DeleteAsync(pending.Owner, pending.MemoryId, cancellationToken);
+        });
+        bool deleted = await coordinator.ForgetAsync(request);
+        var after = await conversations.ReadAsync("alice", sessionId) ?? throw new InvalidOperationException("Conversation disappeared.");
+        var remaining = await store.SearchAsync("alice", queryVector);
+        bool memoryGone = remaining.All(memory => memory.Id != request.MemoryId);
+        if (!deleted || !memoryGone || after.Summary is not null || after.Events.Any(eventItem => eventItem.Id == request.EventId))
+            throw new InvalidOperationException("Forget verification failed.");
+        forgetChecks.Add(new { request.SessionId, EventRemoved = true, SummaryInvalidated = true, MemoryRemoved = true });
+    }
     await store.DeleteCollectionAsync();
 }
-await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results }, new JsonSerializerOptions { WriteIndented = true }));
+await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results, ForgetChecks = forgetChecks }, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
 
 static string FixtureAnswer(string question, IEnumerable<string> context)

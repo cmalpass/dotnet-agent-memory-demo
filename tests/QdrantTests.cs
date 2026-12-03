@@ -69,4 +69,88 @@ public class QdrantTests
         Assert.Equal("Send alerts to operations.", found[0].Text);
         Assert.Equal("turn-2", found[0].Source);
     }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task FailedForgetBlocksSearchAndRecoversAfterReopen()
+    {
+        string host = Environment.GetEnvironmentVariable("QDRANT_TEST_HOST")
+            ?? throw new InvalidOperationException("Set QDRANT_TEST_HOST to run the Qdrant integration test.");
+        string path = Path.Combine(Path.GetTempPath(), "forget-test-" + Guid.NewGuid().ToString("N") + ".db");
+        string collection = "test_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var conversations = new ConversationStore(path);
+            await conversations.InitializeAsync();
+            await conversations.CreateAsync("alice", "one", [new("e1", "user", "private fact")]);
+            var snapshot = (await conversations.ReadAsync("alice", "one"))!;
+            Assert.True(await conversations.TryUpdateAsync(snapshot with { Summary = new("private fact", ["e1"]) }, snapshot.Version));
+            var memoryId = Guid.NewGuid();
+            using var memory = new MemoryStore(host, 6334, collection, conversations);
+            await memory.InitializeAsync();
+            await memory.SaveAsync(new MemoryRecord { Id = memoryId, Owner = "alice", Text = "private fact", Source = "one:e1", Vector = Vector() });
+            var request = new PendingForget("alice", "one", "e1", collection, memoryId);
+            var failing = new ForgetCoordinator(conversations, (_, _) => throw new IOException("simulated outage"));
+            await Assert.ThrowsAsync<IOException>(() => failing.ForgetAsync(request));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => memory.SearchAsync("alice", Vector()));
+
+            var reopened = new ConversationStore(path);
+            var recovered = new ForgetCoordinator(reopened, (pending, token) => memory.DeleteAsync(pending.Owner, pending.MemoryId, token));
+            await recovered.RetryPendingAsync("alice");
+            Assert.Empty(await memory.SearchAsync("alice", Vector()));
+            var after = (await reopened.ReadAsync("alice", "one"))!;
+            Assert.Empty(after.Events);
+            Assert.Null(after.Summary);
+            Assert.Empty(await reopened.ListPendingForgetsAsync("alice"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => memory.SaveAsync(new MemoryRecord
+            {
+                Id = memoryId, Owner = "alice", Text = "private fact", Source = "one:e1", Vector = Vector()
+            }));
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                reopened.TryUpdateAsync(after with { Events = [new("e1", "user", "private fact")] }, after.Version));
+            await memory.DeleteCollectionAsync();
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ConcurrentOwnersCannotReserveSameMemoryId()
+    {
+        string host = Environment.GetEnvironmentVariable("QDRANT_TEST_HOST")
+            ?? throw new InvalidOperationException("Set QDRANT_TEST_HOST to run the Qdrant integration test.");
+        string path = Path.Combine(Path.GetTempPath(), "owner-test-" + Guid.NewGuid().ToString("N") + ".db");
+        string collection = "test_" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var conversations = new ConversationStore(path);
+            await conversations.InitializeAsync();
+            using var memory = new MemoryStore(host, 6334, collection, conversations);
+            await memory.InitializeAsync();
+            var id = Guid.NewGuid();
+            async Task<bool> Save(string owner)
+            {
+                try
+                {
+                    await memory.SaveAsync(new MemoryRecord { Id = id, Owner = owner, Text = owner, Vector = Vector() });
+                    return true;
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+            bool[] results = await Task.WhenAll(Task.Run(() => Save("alice")), Task.Run(() => Save("bob")));
+            Assert.Single(results, result => result);
+            Assert.Equal(1, (await memory.SearchAsync("alice", Vector())).Count + (await memory.SearchAsync("bob", Vector())).Count);
+            await memory.DeleteCollectionAsync();
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 }

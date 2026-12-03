@@ -11,6 +11,7 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.1" />
     <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
     <PackageReference Include="OllamaSharp" Version="5.5.2" />
   </ItemGroup>
 

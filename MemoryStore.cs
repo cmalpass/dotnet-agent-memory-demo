@@ -19,10 +19,12 @@ public sealed class MemoryStore : IDisposable
     private readonly QdrantVectorStore store;
     private readonly VectorStoreCollection<Guid, MemoryRecord> collection;
     private readonly string collectionName;
+    private readonly ConversationStore? conversations;
 
-    public MemoryStore(string host, int port, string collectionName)
+    public MemoryStore(string host, int port, string collectionName, ConversationStore? conversations = null)
     {
         this.collectionName = collectionName;
+        this.conversations = conversations;
         client = new QdrantClient(host, port);
         store = new QdrantVectorStore(client, ownsClient: false);
         collection = store.GetCollection<Guid, MemoryRecord>(collectionName);
@@ -47,22 +49,53 @@ public sealed class MemoryStore : IDisposable
         }
     }
 
-    public Task SaveAsync(MemoryRecord memory, CancellationToken cancellationToken = default)
+    public async Task SaveAsync(MemoryRecord memory, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(memory.Owner);
-        return collection.UpsertAsync(memory, cancellationToken);
+        await ThrowIfForgottenAsync(memory, cancellationToken);
+        if (conversations is not null &&
+            !await conversations.ReserveMemoryIdAsync(memory.Owner, collectionName, memory.Id, cancellationToken))
+            throw new InvalidOperationException("The memory ID is reserved for another owner.");
+        await collection.UpsertAsync(memory, cancellationToken);
+        if (conversations is not null &&
+            (await conversations.ListForgottenMemoriesAsync(memory.Owner, collectionName, cancellationToken)).Contains(memory.Id))
+        {
+            await DeleteAsync(memory.Owner, memory.Id, cancellationToken);
+            throw new InvalidOperationException("A forgotten memory cannot be restored.");
+        }
     }
 
     public async Task<IReadOnlyList<MemoryRecord>> SearchAsync(string owner, ReadOnlyMemory<float> vector, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        await ThrowIfForgetPendingAsync(owner, cancellationToken);
         var options = new VectorSearchOptions<MemoryRecord> { Filter = memory => memory.Owner == owner };
         var found = new List<MemoryRecord>();
         await foreach (var result in collection.SearchAsync(vector, 3, options, cancellationToken))
         {
             found.Add(result.Record);
         }
+        await ThrowIfForgetPendingAsync(owner, cancellationToken);
+        if (conversations is not null)
+        {
+            IReadOnlySet<Guid> forgotten = await conversations.ListForgottenMemoriesAsync(owner, collectionName, cancellationToken);
+            found.RemoveAll(item => forgotten.Contains(item.Id));
+        }
         return found;
+    }
+
+    private async Task ThrowIfForgottenAsync(MemoryRecord memory, CancellationToken cancellationToken)
+    {
+        if (conversations is not null &&
+            (await conversations.ListForgottenMemoriesAsync(memory.Owner, collectionName, cancellationToken)).Contains(memory.Id))
+            throw new InvalidOperationException("A forgotten memory cannot be restored.");
+    }
+
+    private async Task ThrowIfForgetPendingAsync(string owner, CancellationToken cancellationToken)
+    {
+        if (conversations is not null &&
+            (await conversations.ListPendingForgetsAsync(owner, cancellationToken)).Any(item => item.Collection == collectionName))
+            throw new InvalidOperationException("Memory search is unavailable while a deletion is pending.");
     }
 
     public Task DeleteAsync(string owner, Guid id, CancellationToken cancellationToken = default)
