@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
-if (args.Length == 2 && args[0] is "forget-write" or "forget-read")
+if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-read" or "forget-recover")
 {
     if (!args[1].StartsWith("forget_test_", StringComparison.Ordinal))
         throw new ArgumentException("Forget probe collections must begin with forget_test_.");
@@ -17,7 +17,7 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-read")
     vector[0] = 1;
     var memoryId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     var request = new PendingForget("forget-test", args[1], "event-1", args[1], memoryId);
-    if (args[0] == "forget-write")
+    if (args[0] is "forget-write" or "forget-fail")
     {
         if (!await sessionStore.CreateAsync("forget-test", args[1], [new("event-1", "user", "private fact"), new("event-2", "user", "ordinary fact")]))
             throw new InvalidOperationException("Probe session already exists.");
@@ -25,12 +25,33 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-read")
         if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new("private fact; ordinary fact", ["event-1", "event-2"]) }, snapshot.Version))
             throw new InvalidOperationException("Could not store probe summary.");
         await memoryStore.SaveAsync(new MemoryRecord { Id = memoryId, Owner = "forget-test", Text = "private fact", Source = args[1] + ":event-1", Vector = vector });
-        var coordinator = new ForgetCoordinator(sessionStore, (pending, token) => memoryStore.DeleteAsync(pending.Owner, pending.MemoryId, token));
-        if (!await coordinator.ForgetAsync(request)) throw new InvalidOperationException("Forget did not run.");
-        Console.WriteLine("Forgot source event, derived summary, and Qdrant point.");
+        var coordinator = new ForgetCoordinator(sessionStore, (pending, token) =>
+            args[0] == "forget-fail"
+                ? Task.FromException(new IOException("Simulated Qdrant outage"))
+                : memoryStore.DeleteAsync(pending.Owner, pending.MemoryId, token));
+        if (args[0] == "forget-fail")
+        {
+            try { await coordinator.ForgetAsync(request); throw new InvalidOperationException("Expected a simulated failure."); }
+            catch (IOException) { Console.WriteLine("Deletion is pending after the simulated outage."); }
+            if ((await sessionStore.ListPendingForgetsAsync("forget-test")).Count != 1)
+                throw new InvalidOperationException("Expected a pending deletion.");
+            try { await memoryStore.SearchAsync("forget-test", vector); }
+            catch (InvalidOperationException) { return 0; }
+            throw new InvalidOperationException("Pending deletion did not block memory search.");
+        }
+        else
+        {
+            if (!await coordinator.ForgetAsync(request)) throw new InvalidOperationException("Forget did not run.");
+            Console.WriteLine("Forgot source event, derived summary, and Qdrant point.");
+        }
     }
     else
     {
+        if (args[0] == "forget-recover")
+        {
+            var coordinator = new ForgetCoordinator(sessionStore, (pending, token) => memoryStore.DeleteAsync(pending.Owner, pending.MemoryId, token));
+            await coordinator.RetryPendingAsync("forget-test");
+        }
         var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
         var memories = await memoryStore.SearchAsync("forget-test", vector);
         if (snapshot.Events.Length != 1 || snapshot.Events[0].Id != "event-2" || snapshot.Summary is not null || memories.Count != 0 ||

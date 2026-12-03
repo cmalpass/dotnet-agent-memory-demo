@@ -40,3 +40,11 @@ SESSION_DB=/tmp/agent-memory-forget-check.db dotnet run -- forget-read forget_te
 ```
 
 The second command reopens SQLite, rebuilds a summary from the remaining event, checks Qdrant, and removes the test collection. It leaves the probe database for inspection.
+
+To exercise recovery from a simulated failure, use a different new database and collection. The first command leaves a pending deletion and verifies that search is blocked. After restarting the dedicated Qdrant instance, the second command runs in a fresh process, retries the deletion, and performs the same absence and summary checks.
+
+```sh
+SESSION_DB=/tmp/agent-memory-pending-check.db dotnet run -- forget-fail forget_test_pending
+# Restart the dedicated Qdrant instance.
+SESSION_DB=/tmp/agent-memory-pending-check.db dotnet run -- forget-recover forget_test_pending
+```
