@@ -2,6 +2,32 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
+if (args.Length == 2 && args[0] is "restart-write" or "restart-read")
+{
+    if (!args[1].StartsWith("restart_test_", StringComparison.Ordinal))
+        throw new ArgumentException("Restart probe collections must begin with restart_test_.");
+    string qdrantHost = Environment.GetEnvironmentVariable("QDRANT_HOST") ?? "localhost";
+    using var restartStore = new MemoryStore(qdrantHost, 6334, args[1]);
+    await restartStore.InitializeAsync();
+    float[] probeVector = new float[768];
+    probeVector[0] = 1;
+    var probeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    if (args[0] == "restart-write")
+    {
+        await restartStore.SaveAsync(new MemoryRecord { Id = probeId, Owner = "restart-test", Text = "survives restart", Source = "test", Vector = probeVector });
+        Console.WriteLine("Stored restart probe.");
+    }
+    else
+    {
+        var found = await restartStore.SearchAsync("restart-test", probeVector);
+        if (found.Count != 1 || found[0].Id != probeId || found[0].Text != "survives restart")
+            throw new InvalidOperationException("Restart probe did not survive.");
+        await restartStore.DeleteCollectionAsync();
+        Console.WriteLine("Restart probe survived; its collection was removed.");
+    }
+    return 0;
+}
+
 if (args.Length is < 2 or > 3 || args[0] != "replay")
 {
     Console.Error.WriteLine("Usage: dotnet run -- replay <output.json> [--live]");
@@ -51,19 +77,7 @@ foreach (Case item in cases)
     var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", summary, item.Recent, (item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray()), queryVector, item.Roles);
     string collection = "agent_memory_" + Guid.NewGuid().ToString("N");
     using var store = new MemoryStore(host, 6334, collection);
-    for (int attempt = 0; ; attempt++)
-    {
-        try
-        {
-            await store.InitializeAsync();
-            break;
-        }
-        catch (Exception exception) when (attempt < 20 && exception is not OperationCanceledException)
-        {
-            Console.Error.WriteLine($"Waiting for Qdrant: {exception.Message}");
-            await Task.Delay(TimeSpan.FromSeconds(1));
-        }
-    }
+    await store.InitializeAsync();
     if (item.MemoryText.Length > 0)
         await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.Id + "-session-1", Vector = memoryVector });
     float[] distractor = new float[768];

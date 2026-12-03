@@ -1,6 +1,7 @@
 using CommunityToolkit.VectorData.Qdrant;
 using Microsoft.Extensions.VectorData;
 using Qdrant.Client;
+using Grpc.Core;
 using static Qdrant.Client.Grpc.Conditions;
 
 public sealed class MemoryRecord
@@ -27,8 +28,24 @@ public sealed class MemoryStore : IDisposable
         collection = store.GetCollection<Guid, MemoryRecord>(collectionName);
     }
 
-    public Task InitializeAsync(CancellationToken cancellationToken = default) =>
-        collection.EnsureCollectionExistsAsync(cancellationToken);
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await collection.EnsureCollectionExistsAsync(cancellationToken);
+                return;
+            }
+            catch (VectorStoreException exception) when (
+                attempt < 20 && exception.InnerException is RpcException rpc &&
+                (rpc.StatusCode == StatusCode.Unavailable ||
+                 (rpc.StatusCode == StatusCode.Internal && rpc.Status.DebugException is HttpRequestException)))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            }
+        }
+    }
 
     public Task SaveAsync(MemoryRecord memory, CancellationToken cancellationToken = default)
     {
