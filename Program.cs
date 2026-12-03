@@ -78,7 +78,9 @@ foreach (Case item in cases)
         ReplayResult result = await Replay.RunAsync(scenario, policy, store);
         var answer = ollama is null ? (Answer: FixtureAnswer(scenario.Question, result.Context), InputTokens: (long?)null, OutputTokens: (long?)null) : await ollama.ChatAsync(scenario.Question, result.Context);
         timer.Stop();
-        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
+        string? relevantId = item.MemoryText.Length == 0 ? null : "cb0d3404-044e-4729-9b16-60e06037c459";
+        RetrievalMetrics? metrics = policy == "retrieval" ? Replay.ScoreRetrieval(result.RetrievedIds, relevantId) : null;
+        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, RelevantId = relevantId, PrecisionAt3 = metrics?.Precision, RecallAt3 = metrics?.Recall, FalsePositives = metrics?.FalsePositives, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
         Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
     }
     await store.DeleteCollectionAsync();

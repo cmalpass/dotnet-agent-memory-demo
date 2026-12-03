@@ -5,11 +5,20 @@ using Microsoft.Extensions.AI;
 
 public record ReplayCase(string Id, string Question, string Expected, string Owner, string Summary, string[] Recent, string[] Full, float[] QueryVector, ChatRole[]? Roles = null);
 public record ReplayResult(string Case, string Policy, string[] Context, string[] RetrievedIds, string[] IncludedIds, string Expected, bool FactPresent, int ContextCharacters, long ElapsedMilliseconds);
+public record RetrievalMetrics(double? Precision, double? Recall, int FalsePositives);
 
 public static class Replay
 {
     // The character limit is a deterministic demo budget, not a model token count.
     public const int ContextCharacterBudget = 1200;
+
+    public static RetrievalMetrics ScoreRetrieval(IReadOnlyCollection<string> ids, string? relevantId)
+    {
+        int relevantRetrieved = relevantId is not null && ids.Contains(relevantId) ? 1 : 0;
+        double? precision = ids.Count > 0 ? (double)relevantRetrieved / ids.Count : null;
+        double? recall = relevantId is not null ? relevantRetrieved : null;
+        return new(precision, recall, ids.Count - relevantRetrieved);
+    }
 
     public static async Task<ReplayResult> RunAsync(ReplayCase item, string policy, MemoryStore? store)
     {

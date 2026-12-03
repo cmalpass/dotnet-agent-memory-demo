@@ -38,4 +38,22 @@ public class ReplayTests
     {
         await Assert.ThrowsAsync<ArgumentException>(() => Replay.RunAsync(Example, "unknown", null));
     }
+
+    [Fact]
+    public void NoAnswerCaseCountsRetrievedRecordsAsFalsePositives()
+    {
+        RetrievalMetrics result = Replay.ScoreRetrieval(["unrelated"], null);
+        Assert.Equal(0, result.Precision);
+        Assert.Null(result.Recall);
+        Assert.Equal(1, result.FalsePositives);
+    }
+
+    [Fact]
+    public void RetrievalScoresRelevantAndDistractorSeparately()
+    {
+        RetrievalMetrics result = Replay.ScoreRetrieval(["relevant", "unrelated"], "relevant");
+        Assert.Equal(0.5, result.Precision);
+        Assert.Equal(1, result.Recall);
+        Assert.Equal(1, result.FalsePositives);
+    }
 }
