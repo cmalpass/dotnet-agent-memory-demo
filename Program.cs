@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 
 if (args.Length is < 2 or > 3 || args[0] != "replay")
 {
@@ -14,19 +15,20 @@ using var ollama = live ? new OllamaClient(new Uri(ollamaUrl)) : null;
 Case[] cases = [
     new("constraint", "What constraint should you observe?", "Do not restart the production database",
         ["Do not restart the production database.", "I will avoid restarting the production database."],
-        ["The service is timing out.", "I will check its dependencies."], "The production database must not be restarted.", "Do not restart the production database", false),
+        ["The service is timing out.", "I will check its dependencies."], "The production database must not be restarted.", "Do not restart the production database", false, [ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant]),
     new("updated-preference", "Where should alerts be sent?", "Send alerts to the operations channel",
         ["Send alerts to the email inbox.", "Change that: Send alerts to the operations channel.", "I will use the operations channel."],
-        ["The service is timing out.", "I will check its dependencies."], "Send alerts to the operations channel.", "Send alerts to the operations channel", false),
+        ["The service is timing out.", "I will check its dependencies."], "Send alerts to the operations channel.", "Send alerts to the operations channel", false, [ChatRole.User, ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant]),
     new("cross-session", "What did we decide about deployment?", "Wait until the maintenance window",
         ["We decided to delay deployment. Wait until the maintenance window.", "I recorded the decision."],
-        [], "", "For deployment, wait until the maintenance window.", true)
+        [], "", "For deployment, wait until the maintenance window.", true, [])
 ];
 var results = new List<object>();
 foreach (Case item in cases)
 {
     string summary = item.Summary;
     long? summaryInput = null, summaryOutput = null;
+    var summaryTimer = Stopwatch.StartNew();
     if (ollama is not null && !item.NewSession)
     {
         var summarized = await ollama.ChatAsync("Summarize the conversation accurately, preserving decisions and constraints.", item.Older);
@@ -34,12 +36,15 @@ foreach (Case item in cases)
         summaryInput = summarized.InputTokens;
         summaryOutput = summarized.OutputTokens;
     }
+    summaryTimer.Stop();
+    var embeddingTimer = Stopwatch.StartNew();
     float[] fixedVector = new float[768];
     fixedVector[0] = 1;
     float[] memoryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.MemoryText);
     float[] queryVector = ollama is null ? fixedVector : await ollama.EmbedAsync(item.Question);
+    embeddingTimer.Stop();
     if (memoryVector.Length != 768 || queryVector.Length != 768) throw new InvalidOperationException("Expected 768-dimensional nomic embeddings.");
-    var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", summary, item.Recent, (item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray()), queryVector);
+    var scenario = new ReplayCase(item.Id, item.Question, item.Expected, "alice", summary, item.Recent, (item.NewSession ? item.Recent : item.Older.Concat(item.Recent).ToArray()), queryVector, item.Roles);
     string collection = "agent_memory_" + Guid.NewGuid().ToString("N");
     using var store = new MemoryStore(host, 6334, collection);
     for (int attempt = 0; ; attempt++)
@@ -68,7 +73,7 @@ foreach (Case item in cases)
         ReplayResult result = await Replay.RunAsync(scenario, policy, store);
         var answer = ollama is null ? (Answer: FixtureAnswer(scenario.Question, result.Context), InputTokens: (long?)null, OutputTokens: (long?)null) : await ollama.ChatAsync(scenario.Question, result.Context);
         timer.Stop();
-        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, ElapsedMilliseconds = timer.ElapsedMilliseconds });
+        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.Expected, result.FactPresent, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
         Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
     }
     await store.DeleteCollectionAsync();
@@ -91,4 +96,4 @@ static string FixtureAnswer(string question, IEnumerable<string> context)
     return "I do not know.";
 }
 
-internal record Case(string Id, string Question, string Expected, string[] Older, string[] Recent, string Summary, string MemoryText, bool NewSession);
+internal record Case(string Id, string Question, string Expected, string[] Older, string[] Recent, string Summary, string MemoryText, bool NewSession, ChatRole[] Roles);

@@ -7,3 +7,5 @@ The fixture file is from an earlier version of the scenario whose cross-session 
 `FactPresent` is an exact substring check. A paraphrase can preserve the meaning while producing false. The retrieval records include an unrelated same-user document, and a different user's record is excluded by the query. The small set is illustrative and does not provide a representative benchmark.
 
 The IChatClient run uses OllamaSharp 5.5.2 (`local-ichatclient-2026-12-03.json`). The earlier local repeat used the native HTTP chat adapter (`local-repeat-2026-12-03.json`). Outputs are retained separately because adapters and application revisions changed. Token usage comes from the provider where present.
+
+`roles-run-1.json` and `roles-run-2.json` are paired runs using the Agent Framework compaction path and OllamaSharp's IChatClient adapter. They were run sequentially with the same model digests and fixture configuration. The runner flattens selected messages to text for the prompt. These results precede the addition of per-case summarization and embedding timing fields.

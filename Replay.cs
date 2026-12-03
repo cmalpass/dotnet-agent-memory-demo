@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 #pragma warning disable MAAI001
 
-public record ReplayCase(string Id, string Question, string Expected, string Owner, string Summary, string[] Recent, string[] Full, float[] QueryVector);
+public record ReplayCase(string Id, string Question, string Expected, string Owner, string Summary, string[] Recent, string[] Full, float[] QueryVector, ChatRole[]? Roles = null);
 public record ReplayResult(string Case, string Policy, string[] Context, string[] RetrievedIds, string[] IncludedIds, string Expected, bool FactPresent, int ContextCharacters, long ElapsedMilliseconds);
 
 public static class Replay
@@ -20,7 +20,10 @@ public static class Replay
         string[] recent = item.Recent;
         if (policy is "window" or "summary" or "retrieval" && item.Recent.Length > 0)
         {
-            var messages = item.Full.Select(text => new ChatMessage(ChatRole.User, text)).ToArray();
+            if (item.Roles is not null && item.Roles.Length != item.Full.Length)
+                throw new ArgumentException("Each history message needs a role.");
+            var messages = item.Full.Select((text, index) =>
+                new ChatMessage(item.Roles?[index] ?? ChatRole.User, text)).ToArray();
             var strategy = new TruncationCompactionStrategy(
                 CompactionTriggers.MessagesExceed(item.Recent.Length),
                 minimumPreservedGroups: item.Recent.Length);
