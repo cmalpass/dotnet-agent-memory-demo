@@ -83,7 +83,9 @@ foreach (Case item in cases)
     float[] distractor = new float[768];
     distractor[1] = 1;
     string distractorText = "The office printer needs more paper.";
+    embeddingTimer.Start();
     if (ollama is not null) distractor = await ollama.EmbedAsync(distractorText);
+    embeddingTimer.Stop();
     await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c460"), Owner = "alice", Text = distractorText, Source = "unrelated-event", Vector = distractor });
     await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c461"), Owner = "bob", Text = "Bob has a different preference.", Source = "other-user", Vector = memoryVector });
     foreach (string policy in new[] { "full", "window", "summary", "retrieval" })
