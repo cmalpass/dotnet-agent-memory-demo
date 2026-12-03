@@ -19,3 +19,5 @@ The IChatClient run uses OllamaSharp 5.5.2 (`local-ichatclient-2026-12-03.json`)
 Earlier runs' `EmbeddingMilliseconds` covers the relevant-memory and query embeddings only. Their separately generated distractor embedding was not timed. Later source revisions also time that call. Embedding token usage was unavailable in these records.
 
 `compose-lifecycle-four-cases.json` was run through the live Compose profile at code commit `ec1fc45` with the same model and image digests. It includes the labeled retrieval metrics and the SQLite/Qdrant forget check. Preparation timing is shared between paired policies and must not be summed across rows.
+
+`compose-budget-lifecycle.json` was run using the live Compose profile at code commit `62e6562`. It records the byte-based input estimate, provider-reported input/output counts, labeled retrieval metrics, and the runner's cross-store forget verification. A separate manual probe simulated a deletion failure, restarted Qdrant, and recovered pending work in a fresh process before rebuilding the remaining summary. The estimator is not the Qwen tokenizer and can substantially overestimate input, as the per-case values show.

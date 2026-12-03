@@ -206,7 +206,31 @@ foreach (Case item in cases)
         timer.Stop();
         string? relevantId = item.MemoryText.Length == 0 ? null : "cb0d3404-044e-4729-9b16-60e06037c459";
         RetrievalMetrics? metrics = policy == "retrieval" ? Replay.ScoreRetrieval(result.RetrievedIds, relevantId) : null;
-        results.Add(new { result.Case, result.Policy, result.Context, result.RetrievedIds, result.IncludedIds, result.ContextCharacters, result.EstimatedInputTokens, result.Expected, result.FactPresent, RelevantId = relevantId, PrecisionAt3 = metrics?.Precision, RecallAt3 = metrics?.Recall, FalsePositives = metrics?.FalsePositives, answer.Answer, answer.InputTokens, answer.OutputTokens, Summary = summary, SummaryInputTokens = summaryInput, SummaryOutputTokens = summaryOutput, SummaryMilliseconds = summaryTimer.ElapsedMilliseconds, EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds, ElapsedMilliseconds = timer.ElapsedMilliseconds });
+        results.Add(new
+        {
+            result.Case,
+            result.Policy,
+            result.Context,
+            result.RetrievedIds,
+            result.IncludedIds,
+            result.ContextCharacters,
+            result.EstimatedInputTokens,
+            result.Expected,
+            result.FactPresent,
+            RelevantId = relevantId,
+            PrecisionAt3 = metrics?.Precision,
+            RecallAt3 = metrics?.Recall,
+            FalsePositives = metrics?.FalsePositives,
+            answer.Answer,
+            answer.InputTokens,
+            answer.OutputTokens,
+            Summary = summary,
+            SummaryInputTokens = summaryInput,
+            SummaryOutputTokens = summaryOutput,
+            SummaryMilliseconds = summaryTimer.ElapsedMilliseconds,
+            EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds,
+            ElapsedMilliseconds = timer.ElapsedMilliseconds
+        });
         Console.WriteLine($"{item.Id}/{policy}: exact fact in context = {result.FactPresent}; answer: {answer.Answer}");
     }
     if (item.Id == "constraint")
