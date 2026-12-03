@@ -24,4 +24,20 @@ public class CompactionTests
         Assert.Contains(result, message => message.Role == ChatRole.System);
         Assert.Contains(result, message => message.Text == "Latest question");
     }
+
+    [Fact]
+    public async Task PreservingToolGroupKeepsBothCallAndResult()
+    {
+        ChatMessage[] history =
+        [
+            new(ChatRole.User, "Earlier question"),
+            new(ChatRole.Assistant, [new FunctionCallContent("call-1", "lookup", new Dictionary<string, object?>())]),
+            new(ChatRole.Tool, [new FunctionResultContent("call-1", "found")]),
+            new(ChatRole.User, "Latest question")
+        ];
+        var strategy = new TruncationCompactionStrategy(CompactionTriggers.MessagesExceed(2), minimumPreservedGroups: 2);
+        ChatMessage[] result = (await CompactionProvider.CompactAsync(strategy, history)).ToArray();
+        Assert.Contains(result.SelectMany(message => message.Contents), content => content is FunctionCallContent);
+        Assert.Contains(result.SelectMany(message => message.Contents), content => content is FunctionResultContent);
+    }
 }
