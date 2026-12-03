@@ -19,6 +19,7 @@ public class QdrantTests
             var alice = await first.SearchAsync("alice", Vector());
             Assert.Single(alice);
             Assert.Equal(aliceId, alice[0].Id);
+            Assert.Empty(await first.SearchAsync("nobody", Vector()));
         }
         using (var second = new MemoryStore(host, 6334, name))
         {
