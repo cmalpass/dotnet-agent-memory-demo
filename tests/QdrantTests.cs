@@ -23,7 +23,9 @@ public class QdrantTests
         using (var second = new MemoryStore(host, 6334, name))
         {
             Assert.Single(await second.SearchAsync("alice", Vector()));
-            await second.DeleteAsync(aliceId);
+            await second.DeleteAsync("bob", aliceId);
+            Assert.Single(await second.SearchAsync("alice", Vector()));
+            await second.DeleteAsync("alice", aliceId);
             Assert.Empty(await second.SearchAsync("alice", Vector()));
             Assert.Single(await second.SearchAsync("bob", Vector()));
         }
