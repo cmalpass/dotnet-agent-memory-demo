@@ -68,4 +68,56 @@ public static class ExperimentChecks
             await store.DeleteCollectionAsync();
         }
     }
+    public static async Task<object> RunLivePreferenceAsync(string host, OllamaClient ollama)
+    {
+        const string owner = "alice";
+        const string question = "Where should alerts be sent?";
+        const string original = "Send alerts to the email inbox.";
+        const string corrected = "Send alerts to the operations channel.";
+        string[] distractors =
+        [
+            "Send the monthly incident report to the compliance mailbox.",
+            "The operations channel announces maintenance windows.",
+            "Service alerts are retained for thirty days.",
+            "The support desk opens at eight."
+        ];
+        using var store = new MemoryStore(host, 6334, "agent_memory_live_preference_" + Guid.NewGuid().ToString("N"));
+        await store.InitializeAsync();
+        try
+        {
+            Guid relevantId = Guid.NewGuid();
+            var candidates = new List<MemoryRecord>();
+            foreach (string distractor in distractors)
+            {
+                var record = await CreateRecord(Guid.NewGuid(), distractor);
+                await store.SaveAsync(record);
+                candidates.Add(record);
+            }
+
+            float[] query = await ollama.EmbedAsync(question);
+            await store.SaveAsync(await CreateRecord(relevantId, original));
+            object before = await Observe(original);
+            await store.SaveAsync(await CreateRecord(relevantId, corrected), expectedRevision: 0);
+            object after = await Observe(corrected);
+            return new { Question = question, Requested = 3, Before = before, After = after };
+
+            async Task<MemoryRecord> CreateRecord(Guid id, string value) =>
+                new() { Id = id, Owner = owner, Text = value, Source = "synthetic-preference", Vector = await ollama.EmbedAsync(value) };
+
+            async Task<object> Observe(string expected)
+            {
+                var item = new ReplayCase("live-preference", question, expected, owner, "", [], [], query);
+                ReplayResult result = await Replay.RunAsync(item, "retrieval", store);
+                var answer = await ollama.ChatAsync(question, result.Context);
+                var labels = candidates.Select(record => new { record.Id, record.Text, Relevant = false })
+                    .Append(new { Id = relevantId, Text = expected, Relevant = true }).ToArray();
+                return new { Expected = expected, Candidates = labels, result.RetrievedIds, result.IncludedIds,
+                    result.Context, answer.Answer, answer.InputTokens, answer.OutputTokens };
+            }
+        }
+        finally
+        {
+            await store.DeleteCollectionAsync();
+        }
+    }
 }

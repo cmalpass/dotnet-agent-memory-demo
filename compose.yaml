@@ -25,6 +25,7 @@ services:
       - ollama
     environment:
       QDRANT_HOST: qdrant
+      REPLAY_SOURCE_REVISION: ${REPLAY_SOURCE_REVISION:-}
       OLLAMA_URL: http://ollama:11434/
     volumes:
       - ./results:/results

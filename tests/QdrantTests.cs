@@ -36,22 +36,12 @@ public class QdrantTests
         try
         {
             Assert.Equal(0, await Run("forget-fail", first));
-            // The probe's failure assertion permits one pending entry, so create the
-            // second pending entry directly through the same coordinator contract.
+            Assert.Equal(0, await Run("forget-fail", second));
             var conversations = new ConversationStore(path);
-            await conversations.CreateAsync("forget-test", second, [new("event-1", "user", "private fact"), new("event-2", "user", "ordinary fact")]);
-            var snapshot = (await conversations.ReadAsync("forget-test", second))!;
-            Assert.True(await conversations.TryUpdateAsync(snapshot with { Summary = new("private fact; ordinary fact", ["event-1", "event-2"]) }, snapshot.Version));
-            using var secondStore = new MemoryStore(host, 6334, second, conversations);
-            await secondStore.InitializeAsync();
-            var forgottenId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-            var canaryId = Guid.Parse("33333333-3333-3333-3333-333333333333");
-            await secondStore.SaveAsync(new MemoryRecord { Id = forgottenId, Owner = "forget-test", Text = "private fact", Vector = Vector() });
-            await secondStore.SaveAsync(new MemoryRecord { Id = canaryId, Owner = "forget-test", Text = "surviving canary", Vector = Vector() });
-            var failing = new ForgetCoordinator(conversations, (_, _) => Task.FromException(new IOException("simulated outage")));
-            await Assert.ThrowsAsync<IOException>(() => failing.ForgetAsync(new("forget-test", second, "event-1", second, forgottenId)));
 
             Assert.NotEqual(0, await Run("forget-recover", wrong));
+            using var client = new Qdrant.Client.QdrantClient(host, 6334);
+            Assert.False(await client.CollectionExistsAsync(wrong));
             Assert.Equal(2, (await conversations.ListPendingForgetsAsync("forget-test")).Count);
             Assert.Equal(0, await Run("forget-recover", first));
             Assert.Single(await conversations.ListPendingForgetsAsync("forget-test"));

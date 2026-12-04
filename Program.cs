@@ -12,7 +12,6 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
     var sessionStore = new ConversationStore(db);
     await sessionStore.InitializeAsync();
     using var memoryStore = new MemoryStore(qdrantHost, 6334, args[1], sessionStore);
-    await memoryStore.InitializeAsync();
     float[] vector = new float[768];
     vector[0] = 1;
     var memoryId = Guid.Parse("22222222-2222-2222-2222-222222222222");
@@ -20,6 +19,7 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
     var request = new PendingForget("forget-test", args[1], "event-1", args[1], memoryId);
     if (args[0] is "forget-write" or "forget-fail")
     {
+        await memoryStore.InitializeAsync();
         if (!await sessionStore.CreateAsync("forget-test", args[1], [new("event-1", "user", "private fact"), new("event-2", "user", "ordinary fact")]))
             throw new InvalidOperationException("Probe session already exists.");
         var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
@@ -35,7 +35,7 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
         {
             try { await coordinator.ForgetAsync(request); throw new InvalidOperationException("Expected a simulated failure."); }
             catch (IOException) { Console.WriteLine("Deletion is pending after the simulated outage."); }
-            if ((await sessionStore.ListPendingForgetsAsync("forget-test")).Count != 1)
+            if (await sessionStore.GetPendingForgetAsync(request.Owner, request.SessionId, request.EventId) != request)
                 throw new InvalidOperationException("Expected a pending deletion.");
             try { await memoryStore.SearchAsync("forget-test", vector); }
             catch (InvalidOperationException) { return 0; }
@@ -58,7 +58,6 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
             var coordinator = new ForgetCoordinator(sessionStore, async (item, token) =>
             {
                 using var targetStore = new MemoryStore(qdrantHost, 6334, item.Collection, sessionStore);
-                await targetStore.InitializeAsync(token);
                 await targetStore.DeleteAsync(item.Owner, item.MemoryId, token);
             });
             await coordinator.ForgetAsync(pending);
@@ -117,6 +116,7 @@ if (args.Length == 3 && !live) throw new ArgumentException("Unknown option");
 string host = Environment.GetEnvironmentVariable("QDRANT_HOST") ?? "localhost";
 string ollamaUrl = Environment.GetEnvironmentVariable("OLLAMA_URL") ?? "http://localhost:11434/";
 using var ollama = live ? new OllamaClient(new Uri(ollamaUrl)) : null;
+var liveModels = ollama is null ? null : await ollama.GetModelIdentitiesAsync();
 string databasePath = Environment.GetEnvironmentVariable("SESSION_DB")
     ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "sessions.db");
 var conversations = new ConversationStore(databasePath);
@@ -280,7 +280,13 @@ foreach (Case item in cases)
     await store.DeleteCollectionAsync();
 }
 object experimentChecks = await ExperimentChecks.RunAsync(host);
-await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results, ForgetChecks = forgetChecks, ExperimentChecks = experimentChecks }, new JsonSerializerOptions { WriteIndented = true }));
+var livePreference = ollama is null ? null : await ExperimentChecks.RunLivePreferenceAsync(host, ollama);
+var finalModels = ollama is null ? null : await ollama.GetModelIdentitiesAsync();
+if (liveModels is not null && !liveModels.SequenceEqual(finalModels!))
+    throw new InvalidOperationException("Ollama model digests changed during replay.");
+string? sourceRevision = Environment.GetEnvironmentVariable("REPLAY_SOURCE_REVISION");
+if (string.IsNullOrWhiteSpace(sourceRevision)) sourceRevision = null;
+await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, SourceRevision = sourceRevision, Models = liveModels, Results = results, ForgetChecks = forgetChecks, ExperimentChecks = experimentChecks, LivePreference = livePreference }, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
 
 internal record Case(string Id, string Question, string Expected, string[] Older, string[] Recent, string Summary, string MemoryText, bool NewSession, ChatRole[] Roles);

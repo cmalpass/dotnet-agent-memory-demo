@@ -10,8 +10,12 @@ The optional prototype `dotnet run -- replay results.json --live` calls an Ollam
 docker compose --profile live up -d ollama
 docker compose exec ollama ollama pull qwen2.5:3b
 docker compose exec ollama ollama pull nomic-embed-text
-docker compose --profile live run --build live-replay
+REPLAY_SOURCE_REVISION="$(git rev-parse HEAD)" docker compose --profile live run --rm --build live-replay
 ```
+
+Use a clean checkout when attributing a run to its Git revision. For a host run, prefix the command with the same `REPLAY_SOURCE_REVISION` assignment. The live JSON records that revision when supplied and resolves both model digests from Ollama at the start and end of the run. Compare `jq '{SourceRevision, Models}' results/live.json` with the digest and revision in the [evidence notes](docs/evidence/README.md). Tags can change, so differing digests identify different model artifacts.
+
+The `LivePreference` section asks the same question before and after correcting the stored alert destination. Each checkpoint labels five candidates, records up to three returned IDs, and includes the selected context and generated answer. These synthetic cases are for inspecting model behavior and ranking.
 
 The fixture covers an early constraint, an updated preference, a later session, and a question with no known answer. It uses synthetic data, fixed vectors in default mode, and an illustrative summary. It uses Agent Framework's experimental truncation API with the fixture's conversation roles to select recent entries. The replay fixtures do not exercise tool-call boundaries, although separate tests check the framework's grouping behavior. The results show exact-string context inclusion, not semantic retrieval accuracy or answer correctness. The code is not a multi-user production service. When the runner supplies the SQLite store, it reserves each collection-wide point ID for an owner. Direct Qdrant clients and `MemoryStore` instances constructed without the SQLite store bypass this reservation, and the sample does not authenticate callers.
 
