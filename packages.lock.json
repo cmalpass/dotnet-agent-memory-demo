@@ -53,6 +53,16 @@
           "Microsoft.Extensions.AI.Abstractions": "10.8.0"
         }
       },
+      "Qdrant.Client": {
+        "type": "Direct",
+        "requested": "[1.20.0, )",
+        "resolved": "1.20.0",
+        "contentHash": "SfkTdO2prx0VNzyBnopACw9yuBhpckr6u2DD9wHr91nXjPWIXA+/MmkLGUWFSUiDOD1DlMxaDcmk7//kIId1MA==",
+        "dependencies": {
+          "Google.Protobuf": "3.31.0",
+          "Grpc.Net.Client": "2.71.0"
+        }
+      },
       "Google.Protobuf": {
         "type": "Transitive",
         "resolved": "3.31.0",
@@ -180,15 +190,6 @@
         "contentHash": "+b8lT4cLLO/sBR2hjvE/qG6qrZG15h7/PBvnIrzTh4xDaAxdHUY6449rC+1pHzQUsBiCHZVbj+VMn+xS0sL7TA==",
         "dependencies": {
           "Google.Protobuf": "3.30.2"
-        }
-      },
-      "Qdrant.Client": {
-        "type": "Transitive",
-        "resolved": "1.18.1",
-        "contentHash": "eBwFLihGMvN02/jr/BNdcop2XmtA10y8VMOclVZ7K2H8yheAhl7jbkf7I8e4X3RYpT+cAxgcalP4xmOhgs4KJg==",
-        "dependencies": {
-          "Google.Protobuf": "3.31.0",
-          "Grpc.Net.Client": "2.71.0"
         }
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {

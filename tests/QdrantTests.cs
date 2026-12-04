@@ -20,6 +20,8 @@ public class QdrantTests
             Assert.Single(alice);
             Assert.Equal(aliceId, alice[0].Id);
             Assert.Empty(await first.SearchAsync("nobody", Vector()));
+            Assert.Equal("Alice memory", (await first.GetAsync("alice", aliceId))?.Text);
+            Assert.Null(await first.GetAsync("bob", aliceId));
         }
         using (var second = new MemoryStore(host, 6334, name))
         {
@@ -62,7 +64,7 @@ public class QdrantTests
         await store.InitializeAsync();
         var id = Guid.NewGuid();
         await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "Send alerts by email.", Source = "turn-1", Vector = Vector() });
-        await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "Send alerts to operations.", Source = "turn-2", Vector = Vector() });
+        await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "Send alerts to operations.", Source = "turn-2", Vector = Vector() }, expectedRevision: 0);
 
         var found = await store.SearchAsync("alice", Vector());
         Assert.Single(found);
@@ -98,6 +100,7 @@ public class QdrantTests
             var recovered = new ForgetCoordinator(reopened, (pending, token) => memory.DeleteAsync(pending.Owner, pending.MemoryId, token));
             await recovered.RetryPendingAsync("alice");
             Assert.Empty(await memory.SearchAsync("alice", Vector()));
+            Assert.Null(await memory.GetAsync("alice", memoryId));
             var after = (await reopened.ReadAsync("alice", "one"))!;
             Assert.Empty(after.Events);
             Assert.Null(after.Summary);
@@ -152,5 +155,90 @@ public class QdrantTests
         {
             if (File.Exists(path)) File.Delete(path);
         }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ConcurrentCorrectionsRejectStaleWriteAndRetryIsIdempotent()
+    {
+        string host = Environment.GetEnvironmentVariable("QDRANT_TEST_HOST")
+            ?? throw new InvalidOperationException("Set QDRANT_TEST_HOST to run the Qdrant integration test.");
+        string collection = "test_" + Guid.NewGuid().ToString("N");
+        using var store = new MemoryStore(host, 6334, collection);
+        await store.InitializeAsync();
+        var id = Guid.NewGuid();
+        await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "old", Vector = Vector() });
+        var first = new MemoryRecord { Id = id, Owner = "alice", Text = "first", Vector = Vector() };
+        var second = new MemoryRecord { Id = id, Owner = "alice", Text = "second", Vector = Vector() };
+        async Task<bool> TryUpdate(MemoryRecord memory)
+        {
+            try { await store.SaveAsync(memory, expectedRevision: 0); return true; }
+            catch (InvalidOperationException) { return false; }
+        }
+        bool[] outcomes = await Task.WhenAll(Task.Run(() => TryUpdate(first)), Task.Run(() => TryUpdate(second)));
+        Assert.Single(outcomes, result => result);
+        MemoryRecord winner = outcomes[0] ? first : second;
+        MemoryRecord loser = outcomes[0] ? second : first;
+        await store.SaveAsync(winner, expectedRevision: 0);
+        var reusedOperation = new MemoryRecord
+        {
+            Id = winner.Id, Owner = winner.Owner, Text = "different content",
+            Source = winner.Source, Vector = winner.Vector, OperationId = winner.OperationId
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(reusedOperation, expectedRevision: 0));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(loser, expectedRevision: 0));
+        var found = await store.SearchAsync("alice", Vector());
+        Assert.Single(found);
+        Assert.Equal(winner.Text, found[0].Text);
+        Assert.Equal(1, found[0].Revision);
+        await store.DeleteAsync("alice", id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(winner, expectedRevision: 0));
+        Assert.Empty(await store.SearchAsync("alice", Vector()));
+        await store.DeleteCollectionAsync();
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task CorrectionCanUpdateLegacyRecordWithoutRevision()
+    {
+        string host = Environment.GetEnvironmentVariable("QDRANT_TEST_HOST")
+            ?? throw new InvalidOperationException("Set QDRANT_TEST_HOST to run the Qdrant integration test.");
+        string collection = "test_" + Guid.NewGuid().ToString("N");
+        using var store = new MemoryStore(host, 6334, collection);
+        await store.InitializeAsync();
+        using var client = new Qdrant.Client.QdrantClient(host, 6334);
+        var id = Guid.NewGuid();
+        await client.UpsertAsync(collection,
+        [
+            new Qdrant.Client.Grpc.PointStruct
+            {
+                Id = id, Vectors = Vector(),
+                Payload = { ["Owner"] = "alice", ["Text"] = "legacy", ["Source"] = "turn-1" }
+            }
+        ], wait: true);
+        await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "corrected", Source = "turn-2", Vector = Vector() }, expectedRevision: 0);
+        var found = await store.SearchAsync("alice", Vector());
+        Assert.Single(found);
+        Assert.Equal("corrected", found[0].Text);
+        Assert.Equal(1, found[0].Revision);
+        await store.DeleteCollectionAsync();
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task OwnerCannotOverwriteAnotherOwnersExistingPoint()
+    {
+        string host = Environment.GetEnvironmentVariable("QDRANT_TEST_HOST")
+            ?? throw new InvalidOperationException("Set QDRANT_TEST_HOST to run the Qdrant integration test.");
+        string collection = "test_" + Guid.NewGuid().ToString("N");
+        using var store = new MemoryStore(host, 6334, collection);
+        await store.InitializeAsync();
+        var id = Guid.NewGuid();
+        await store.SaveAsync(new MemoryRecord { Id = id, Owner = "alice", Text = "Alice memory", Vector = Vector() });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.SaveAsync(
+            new MemoryRecord { Id = id, Owner = "bob", Text = "Bob overwrite", Vector = Vector() }, expectedRevision: 0));
+        Assert.Equal("Alice memory", Assert.Single(await store.SearchAsync("alice", Vector())).Text);
+        Assert.Empty(await store.SearchAsync("bob", Vector()));
+        await store.DeleteCollectionAsync();
     }
 }

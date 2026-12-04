@@ -1,7 +1,10 @@
 using CommunityToolkit.VectorData.Qdrant;
 using Microsoft.Extensions.VectorData;
 using Qdrant.Client;
+using Qdrant.Client.Grpc;
 using Grpc.Core;
+using System.Security.Cryptography;
+using System.Text.Json;
 using static Qdrant.Client.Grpc.Conditions;
 
 public sealed class MemoryRecord
@@ -10,6 +13,9 @@ public sealed class MemoryRecord
     [VectorStoreData(IsIndexed = true)] public string Owner { get; set; } = "";
     [VectorStoreData] public string Text { get; set; } = "";
     [VectorStoreData] public string Source { get; set; } = "";
+    [VectorStoreData(IsIndexed = true)] public long Revision { get; set; }
+    [VectorStoreData] public string OperationId { get; set; } = Guid.NewGuid().ToString("N");
+    [VectorStoreData] public string Fingerprint { get; set; } = "";
     [VectorStoreVector(768)] public ReadOnlyMemory<float> Vector { get; set; }
 }
 
@@ -49,20 +55,63 @@ public sealed class MemoryStore : IDisposable
         }
     }
 
-    public async Task SaveAsync(MemoryRecord memory, CancellationToken cancellationToken = default)
+    public async Task<long> SaveAsync(MemoryRecord memory, long? expectedRevision = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(memory.Owner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(memory.OperationId);
+        if (expectedRevision < 0) throw new ArgumentOutOfRangeException(nameof(expectedRevision));
         await ThrowIfForgottenAsync(memory, cancellationToken);
         if (conversations is not null &&
             !await conversations.ReserveMemoryIdAsync(memory.Owner, collectionName, memory.Id, cancellationToken))
             throw new InvalidOperationException("The memory ID is reserved for another owner.");
-        await collection.UpsertAsync(memory, cancellationToken);
+        long nextRevision = expectedRevision.HasValue ? checked(expectedRevision.Value + 1) : 0;
+        string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            memory.Owner,
+            memory.Text,
+            memory.Source,
+            Vector = memory.Vector.ToArray()
+        })));
+        var point = new PointStruct
+        {
+            Id = memory.Id,
+            Vectors = memory.Vector.ToArray(),
+            Payload =
+            {
+                ["Owner"] = memory.Owner,
+                ["Text"] = memory.Text,
+                ["Source"] = memory.Source,
+                ["Revision"] = nextRevision,
+                ["OperationId"] = memory.OperationId,
+                ["Fingerprint"] = fingerprint
+            }
+        };
+        var request = new UpsertPoints
+        {
+            CollectionName = collectionName,
+            Wait = true,
+            UpdateMode = expectedRevision.HasValue ? UpdateMode.UpdateOnly : UpdateMode.InsertOnly,
+            Points = { point }
+        };
+        if (expectedRevision.HasValue)
+        {
+            Filter revisionFilter = Match("Revision", expectedRevision.Value);
+            if (expectedRevision.Value == 0)
+                revisionFilter |= IsEmpty("Revision");
+            request.UpdateFilter = MatchKeyword("Owner", memory.Owner) & revisionFilter;
+        }
+        await client.UpsertAsync(request, cancellationToken);
+        MemoryRecord? stored = await collection.GetAsync(memory.Id, cancellationToken: cancellationToken);
+        if (stored is null || stored.Owner != memory.Owner || stored.OperationId != memory.OperationId ||
+            stored.Revision != nextRevision || stored.Fingerprint != fingerprint)
+            throw new InvalidOperationException("The memory was changed, deleted, or already exists.");
         if (conversations is not null &&
             (await conversations.ListForgottenMemoriesAsync(memory.Owner, collectionName, cancellationToken)).Contains(memory.Id))
         {
             await DeleteAsync(memory.Owner, memory.Id, cancellationToken);
             throw new InvalidOperationException("A forgotten memory cannot be restored.");
         }
+        return nextRevision;
     }
 
     public async Task<IReadOnlyList<MemoryRecord>> SearchAsync(string owner, ReadOnlyMemory<float> vector, CancellationToken cancellationToken = default)
@@ -82,6 +131,19 @@ public sealed class MemoryStore : IDisposable
             found.RemoveAll(item => forgotten.Contains(item.Id));
         }
         return found;
+    }
+
+    public async Task<MemoryRecord?> GetAsync(string owner, Guid id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        await ThrowIfForgetPendingAsync(owner, cancellationToken);
+        MemoryRecord? result = await collection.GetAsync(id, cancellationToken: cancellationToken);
+        await ThrowIfForgetPendingAsync(owner, cancellationToken);
+        if (result is null || result.Owner != owner) return null;
+        if (conversations is not null &&
+            (await conversations.ListForgottenMemoriesAsync(owner, collectionName, cancellationToken)).Contains(id))
+            return null;
+        return result;
     }
 
     private async Task ThrowIfForgottenAsync(MemoryRecord memory, CancellationToken cancellationToken)

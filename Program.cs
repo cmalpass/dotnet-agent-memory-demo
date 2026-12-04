@@ -162,6 +162,8 @@ foreach (Case item in cases)
     }
     summaryTimer.Stop();
     var embeddingTimer = Stopwatch.StartNew();
+    int embeddingCallsBefore = ollama?.EmbeddingCalls ?? 0;
+    long? embeddingTokensBefore = ollama?.EmbeddingInputTokens;
     float[] fixedVector = new float[768];
     fixedVector[0] = 1;
     float[] memoryVector = ollama is null || item.MemoryText.Length == 0 ? fixedVector : await ollama.EmbedAsync(item.MemoryText);
@@ -189,15 +191,21 @@ foreach (Case item in cases)
         await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = previous, Source = sessionId + ":event-0", Vector = previousVector });
     }
     if (item.MemoryText.Length > 0)
-        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.NewSession ? priorSessionId + ":event-0" : sessionId + (item.Id == "updated-preference" ? ":event-1" : ":event-0"), Vector = memoryVector });
+        await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"), Owner = "alice", Text = item.MemoryText, Source = item.NewSession ? priorSessionId + ":event-0" : sessionId + (item.Id == "updated-preference" ? ":event-1" : ":event-0"), Vector = memoryVector },
+            expectedRevision: item.Id == "updated-preference" ? 0 : null);
     float[] distractor = new float[768];
     distractor[1] = 1;
     string distractorText = "The office printer needs more paper.";
     embeddingTimer.Start();
     if (ollama is not null) distractor = await ollama.EmbedAsync(distractorText);
     embeddingTimer.Stop();
+    int embeddingCalls = (ollama?.EmbeddingCalls ?? 0) - embeddingCallsBefore;
+    long? embeddingInputTokens = ollama?.EmbeddingInputTokens - embeddingTokensBefore;
     await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c460"), Owner = "alice", Text = distractorText, Source = "unrelated-event", Vector = distractor });
     await store.SaveAsync(new MemoryRecord { Id = Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c461"), Owner = "bob", Text = "Bob has a different preference.", Source = "other-user", Vector = memoryVector });
+    MemoryRecord? exactPreference = item.Id == "updated-preference"
+        ? await store.GetAsync("alice", Guid.Parse("cb0d3404-044e-4729-9b16-60e06037c459"))
+        : null;
     foreach (string policy in new[] { "full", "window", "summary", "retrieval" })
     {
         var timer = Stopwatch.StartNew();
@@ -217,6 +225,7 @@ foreach (Case item in cases)
             result.EstimatedInputTokens,
             result.Expected,
             result.FactPresent,
+            ExactPreference = exactPreference?.Text,
             RelevantId = relevantId,
             PrecisionAt3 = metrics?.Precision,
             RecallAt3 = metrics?.Recall,
@@ -228,6 +237,8 @@ foreach (Case item in cases)
             SummaryInputTokens = summaryInput,
             SummaryOutputTokens = summaryOutput,
             SummaryMilliseconds = summaryTimer.ElapsedMilliseconds,
+            EmbeddingCalls = embeddingCalls,
+            EmbeddingInputTokens = embeddingInputTokens,
             EmbeddingMilliseconds = embeddingTimer.ElapsedMilliseconds,
             ElapsedMilliseconds = timer.ElapsedMilliseconds
         });
