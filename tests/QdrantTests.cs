@@ -101,6 +101,8 @@ public class QdrantTests
             await recovered.RetryPendingAsync("alice");
             Assert.Empty(await memory.SearchAsync("alice", Vector()));
             Assert.Null(await memory.GetAsync("alice", memoryId));
+            using var independentStore = new MemoryStore(host, 6334, collection);
+            Assert.Null(await independentStore.GetAsync("alice", memoryId));
             var after = (await reopened.ReadAsync("alice", "one"))!;
             Assert.Empty(after.Events);
             Assert.Null(after.Summary);

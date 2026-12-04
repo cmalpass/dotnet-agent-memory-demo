@@ -16,6 +16,7 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
     float[] vector = new float[768];
     vector[0] = 1;
     var memoryId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    var canaryId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     var request = new PendingForget("forget-test", args[1], "event-1", args[1], memoryId);
     if (args[0] is "forget-write" or "forget-fail")
     {
@@ -25,6 +26,7 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
         if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new("private fact; ordinary fact", ["event-1", "event-2"]) }, snapshot.Version))
             throw new InvalidOperationException("Could not store probe summary.");
         await memoryStore.SaveAsync(new MemoryRecord { Id = memoryId, Owner = "forget-test", Text = "private fact", Source = args[1] + ":event-1", Vector = vector });
+        await memoryStore.SaveAsync(new MemoryRecord { Id = canaryId, Owner = "forget-test", Text = "surviving canary", Source = args[1] + ":event-2", Vector = vector });
         var coordinator = new ForgetCoordinator(sessionStore, (pending, token) =>
             args[0] == "forget-fail"
                 ? Task.FromException(new IOException("Simulated Qdrant outage"))
@@ -53,8 +55,10 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
             await coordinator.RetryPendingAsync("forget-test");
         }
         var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
-        var memories = await memoryStore.SearchAsync("forget-test", vector);
-        if (snapshot.Events.Length != 1 || snapshot.Events[0].Id != "event-2" || snapshot.Summary is not null || memories.Count != 0 ||
+        using var independentStore = new MemoryStore(qdrantHost, 6334, args[1]);
+        var deletedPoint = await independentStore.GetAsync("forget-test", memoryId);
+        var canary = await independentStore.GetAsync("forget-test", canaryId);
+        if (snapshot.Events.Length != 1 || snapshot.Events[0].Id != "event-2" || snapshot.Summary is not null || deletedPoint is not null || canary?.Text != "surviving canary" ||
             (await sessionStore.ListPendingForgetsAsync("forget-test")).Count != 0)
             throw new InvalidOperationException("Forgotten content or pending deletion was found.");
         if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new(snapshot.Events[0].Text, ["event-2"]) }, snapshot.Version))
@@ -255,14 +259,20 @@ foreach (Case item in cases)
         bool deleted = await coordinator.ForgetAsync(request);
         var after = await conversations.ReadAsync("alice", sessionId) ?? throw new InvalidOperationException("Conversation disappeared.");
         var remaining = await store.SearchAsync("alice", queryVector);
-        bool memoryGone = remaining.All(memory => memory.Id != request.MemoryId);
-        if (!deleted || !memoryGone || after.Summary is not null || after.Events.Any(eventItem => eventItem.Id == request.EventId))
+        using var independentStore = new MemoryStore(host, 6334, collection);
+        bool memoryGone = await independentStore.GetAsync("alice", request.MemoryId) is null;
+        bool guardedMemoryGone = remaining.All(memory => memory.Id != request.MemoryId);
+        var postForgetScenario = scenario with { Full = after.Events.Select(eventItem => eventItem.Text).ToArray(), Summary = "", Roles = null };
+        ReplayResult postForgetRequest = await Replay.RunAsync(postForgetScenario, "full", store);
+        bool paraphraseRemains = postForgetRequest.Context.Any(text => text.Contains("avoid restarting the production database", StringComparison.OrdinalIgnoreCase));
+        if (!deleted || !memoryGone || !guardedMemoryGone || !paraphraseRemains || after.Summary is not null || after.Events.Any(eventItem => eventItem.Id == request.EventId))
             throw new InvalidOperationException("Forget verification failed.");
-        forgetChecks.Add(new { request.SessionId, EventRemoved = true, SummaryInvalidated = true, MemoryRemoved = true });
+        forgetChecks.Add(new { request.SessionId, EventRemoved = true, SummaryInvalidated = true, MemoryRemoved = true, ParaphraseRemains = paraphraseRemains, PostForgetContext = postForgetRequest.Context });
     }
     await store.DeleteCollectionAsync();
 }
-await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results, ForgetChecks = forgetChecks }, new JsonSerializerOptions { WriteIndented = true }));
+object experimentChecks = await ExperimentChecks.RunAsync(host);
+await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results, ForgetChecks = forgetChecks, ExperimentChecks = experimentChecks }, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
 
 static string FixtureAnswer(string question, IEnumerable<string> context)

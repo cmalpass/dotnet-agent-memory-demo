@@ -21,3 +21,12 @@ jobs:
       - run: dotnet test tests/tests.csproj --no-build -c Release --filter 'Category=Integration'
         env:
           QDRANT_TEST_HOST: localhost
+
+  compose-replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose run --rm --build replay
+      - run: test -s results/replay.json
+      - if: always()
+        run: docker compose down --volumes
