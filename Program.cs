@@ -49,17 +49,25 @@ if (args.Length == 2 && args[0] is "forget-write" or "forget-fail" or "forget-re
     }
     else
     {
+        var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
         if (args[0] == "forget-recover")
         {
-            var coordinator = new ForgetCoordinator(sessionStore, (pending, token) => memoryStore.DeleteAsync(pending.Owner, pending.MemoryId, token));
-            await coordinator.RetryPendingAsync("forget-test");
+            var pending = await sessionStore.GetPendingForgetAsync("forget-test", args[1], "event-1");
+            if (pending is null || pending.Collection != args[1] || pending.MemoryId != memoryId)
+                throw new InvalidOperationException("No matching pending deletion for this probe.");
+            var coordinator = new ForgetCoordinator(sessionStore, async (item, token) =>
+            {
+                using var targetStore = new MemoryStore(qdrantHost, 6334, item.Collection, sessionStore);
+                await targetStore.InitializeAsync(token);
+                await targetStore.DeleteAsync(item.Owner, item.MemoryId, token);
+            });
+            await coordinator.ForgetAsync(pending);
         }
-        var snapshot = await sessionStore.ReadAsync("forget-test", args[1]) ?? throw new InvalidOperationException("Missing probe.");
         using var independentStore = new MemoryStore(qdrantHost, 6334, args[1]);
         var deletedPoint = await independentStore.GetAsync("forget-test", memoryId);
         var canary = await independentStore.GetAsync("forget-test", canaryId);
         if (snapshot.Events.Length != 1 || snapshot.Events[0].Id != "event-2" || snapshot.Summary is not null || deletedPoint is not null || canary?.Text != "surviving canary" ||
-            (await sessionStore.ListPendingForgetsAsync("forget-test")).Count != 0)
+            await sessionStore.GetPendingForgetAsync("forget-test", args[1], "event-1") is not null)
             throw new InvalidOperationException("Forgotten content or pending deletion was found.");
         if (!await sessionStore.TryUpdateAsync(snapshot with { Summary = new(snapshot.Events[0].Text, ["event-2"]) }, snapshot.Version))
             throw new InvalidOperationException("Could not rebuild summary.");
@@ -214,7 +222,7 @@ foreach (Case item in cases)
     {
         var timer = Stopwatch.StartNew();
         ReplayResult result = await Replay.RunAsync(scenario, policy, store);
-        var answer = ollama is null ? (Answer: FixtureAnswer(scenario.Question, result.Context), InputTokens: (long?)null, OutputTokens: (long?)null) : await ollama.ChatAsync(scenario.Question, result.Context);
+        var answer = ollama is null ? (Answer: Replay.FixtureAnswer(scenario.Question, result.Context), InputTokens: (long?)null, OutputTokens: (long?)null) : await ollama.ChatAsync(scenario.Question, result.Context);
         timer.Stop();
         string? relevantId = item.MemoryText.Length == 0 ? null : "cb0d3404-044e-4729-9b16-60e06037c459";
         RetrievalMetrics? metrics = policy == "retrieval" ? Replay.ScoreRetrieval(result.RetrievedIds, relevantId) : null;
@@ -274,20 +282,5 @@ foreach (Case item in cases)
 object experimentChecks = await ExperimentChecks.RunAsync(host);
 await File.WriteAllTextAsync(args[1], JsonSerializer.Serialize(new { Live = live, Results = results, ForgetChecks = forgetChecks, ExperimentChecks = experimentChecks }, new JsonSerializerOptions { WriteIndented = true }));
 return 0;
-
-static string FixtureAnswer(string question, IEnumerable<string> context)
-{
-    string combined = string.Join(" ", context);
-    if (question.Contains("constraint", StringComparison.OrdinalIgnoreCase) &&
-        combined.Contains("not restart", StringComparison.OrdinalIgnoreCase))
-        return "Do not restart the production database.";
-    if (question.Contains("alerts", StringComparison.OrdinalIgnoreCase) &&
-        combined.Contains("operations channel", StringComparison.OrdinalIgnoreCase))
-        return "Send alerts to the operations channel.";
-    if (question.Contains("deployment", StringComparison.OrdinalIgnoreCase) &&
-        combined.Contains("maintenance window", StringComparison.OrdinalIgnoreCase))
-        return "Wait until the maintenance window.";
-    return "I do not know.";
-}
 
 internal record Case(string Id, string Question, string Expected, string[] Older, string[] Recent, string Summary, string MemoryText, bool NewSession, ChatRole[] Roles);

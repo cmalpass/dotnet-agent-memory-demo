@@ -27,6 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose run --rm --build replay
-      - run: test -s results/replay.json
+      - run: |
+          jq -e '.ForgetChecks[0].ParaphraseRemains and (.ForgetChecks[0].PostForgetContext | length > 0) and .ExperimentChecks.Preference.CorrectedFactRetrieved and .ExperimentChecks.Ranking.ExpectedOrderMatched and (.ExperimentChecks.Preference.BeforeScriptedAnswer == "Send alerts to the email inbox.") and (.ExperimentChecks.Preference.AfterScriptedAnswer == "Send alerts to the operations channel.") and (.ExperimentChecks.Budget.ExcludedIds | length > 0)' results/replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deterministic-replay
+          path: results/replay.json
       - if: always()
         run: docker compose down --volumes

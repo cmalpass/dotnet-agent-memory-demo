@@ -85,4 +85,22 @@ public static class Replay
             characters, EstimateInputTokens(item.Question, context), timer.ElapsedMilliseconds);
     }
 
+    public static string FixtureAnswer(string question, IEnumerable<string> context)
+    {
+        string combined = string.Join(" ", context);
+        if (question.Contains("constraint", StringComparison.OrdinalIgnoreCase) &&
+            combined.Contains("not restart", StringComparison.OrdinalIgnoreCase))
+            return "Do not restart the production database.";
+        if (question.Contains("alerts", StringComparison.OrdinalIgnoreCase) &&
+            combined.Contains("operations channel", StringComparison.OrdinalIgnoreCase))
+            return "Send alerts to the operations channel.";
+        if (question.Contains("alerts", StringComparison.OrdinalIgnoreCase) &&
+            combined.Contains("email inbox", StringComparison.OrdinalIgnoreCase))
+            return "Send alerts to the email inbox.";
+        if (question.Contains("deployment", StringComparison.OrdinalIgnoreCase) &&
+            combined.Contains("maintenance window", StringComparison.OrdinalIgnoreCase))
+            return "Wait until the maintenance window.";
+        return "I do not know.";
+    }
+
 }

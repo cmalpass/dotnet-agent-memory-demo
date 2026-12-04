@@ -61,9 +61,19 @@ public sealed class MemoryStore : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(memory.OperationId);
         if (expectedRevision < 0) throw new ArgumentOutOfRangeException(nameof(expectedRevision));
         await ThrowIfForgottenAsync(memory, cancellationToken);
+        // Reconcile pre-existing points before reserving IDs in the local registry.
+        // External writers must be coordinated separately, as described in the README.
+        if (conversations is not null)
+        {
+            MemoryRecord? existing = await collection.GetAsync(memory.Id, cancellationToken: cancellationToken);
+            if (existing is not null && existing.Owner != memory.Owner)
+                throw new InvalidOperationException("The memory belongs to another owner.");
+            if (expectedRevision.HasValue && existing is null)
+                throw new InvalidOperationException("The memory does not exist.");
+        }
         if (conversations is not null &&
             !await conversations.ReserveMemoryIdAsync(memory.Owner, collectionName, memory.Id, cancellationToken))
-            throw new InvalidOperationException("The memory ID is reserved for another owner.");
+            throw new InvalidOperationException("The memory ID is reserved for another owner. If this is a legacy reservation conflict, stop writers and follow the README remediation procedure.");
         long nextRevision = expectedRevision.HasValue ? checked(expectedRevision.Value + 1) : 0;
         string fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
