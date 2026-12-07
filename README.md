@@ -17,9 +17,11 @@ Clone this repo, then run this from the repo directory. You only need Docker wit
 docker compose run --rm --build replay
 ```
 
-Open `results/replay.json` to compare the context each strategy selected. This run uses real Qdrant, fixed vectors and scripted answers. It needs no model downloads or API keys.
+Open `results/replay.json`. The default run uses real Qdrant, fixed vectors and scripted answers. It needs no model downloads or API keys.
 
-**Start with the database case.** Compare the recent window with the retrieval strategy. Which one kept the original constraint in view? Then look at the no-answer case. Even when nobody approved the rollout, search can still return an unrelated memory.
+In `Results`, find the four rows with `Case` set to `constraint`. Compare `Context` for `full` and `window` to see where the database instruction drops out. Then compare `summary` and `retrieval` to see what Qdrant adds to the same recap. In `ExperimentChecks.Budget`, compare `RetrievedIds` with `IncludedIds` to see a retrieved record that didn’t fit.
+
+The code behind those rows is in [Replay.RunAsync](Replay.cs). The [preference experiment](ExperimentChecks.cs) uses the same runner to ask where alerts should go before and after a correction.
 
 ## Try it with a local model
 
